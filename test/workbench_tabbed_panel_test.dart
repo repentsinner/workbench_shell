@@ -140,9 +140,7 @@ void main() {
       );
     });
 
-    testWidgets('uppercases tab labels with the treatment off', (
-      tester,
-    ) async {
+    testWidgets('uppercases tab labels with the treatment off', (tester) async {
       // Base `part.css` uppercases the composite tab label
       // (§spec:chrome-typography-canon).
       await tester.pumpWidget(
@@ -290,10 +288,7 @@ void main() {
       // (§spec:modern-ui-surfaces); base VS Code keeps the underline.
       final indicator = tabBar.indicator! as BoxDecoration;
       expect(indicator.color, testWorkbenchTheme.panelTabActiveBackground);
-      expect(
-        indicator.borderRadius,
-        WorkbenchLayoutConstants.controlsRadius,
-      );
+      expect(indicator.borderRadius, WorkbenchLayoutConstants.controlsRadius);
     });
 
     testWidgets('the base treatment keeps the underline indicator', (
@@ -539,7 +534,9 @@ void main() {
         rebuild(() => current = [current[1], current[2]]);
         await tester.pump();
 
-        final controller = tester.widget<TabBar>(find.byType(TabBar)).controller!;
+        final controller = tester
+            .widget<TabBar>(find.byType(TabBar))
+            .controller!;
         expect(controller.index, 0);
         expect(find.text('content-b'), findsOneWidget);
         expect(activeIds.last, 'b');
@@ -713,6 +710,64 @@ void main() {
       await gesture.moveTo(tester.getCenter(find.text('Output')));
       await tester.pumpAndSettle();
       expect(hoverFill(), findsOneWidget);
+
+      // `tabs.css` paints one `.active-item-indicator` on `.checked` and on
+      // `:hover`, so the hover fill spans the tab's box less the indicator
+      // inset, exactly as the active pill does.
+      final bar = tester.widget<TabBar>(find.byType(TabBar));
+      final labelPadding = bar.labelPadding!.resolve(TextDirection.ltr);
+      final inset = bar.indicatorPadding.resolve(TextDirection.ltr);
+      final tab = tester.getRect(find.byType(Tab).at(1));
+      final tabBox = Rect.fromLTRB(
+        tab.left - labelPadding.left,
+        tester.getRect(_stripBand()).top,
+        tab.right + labelPadding.right,
+        tester.getRect(_stripBand()).bottom,
+      );
+      expect(
+        tester.getRect(hoverFill()),
+        Rect.fromLTRB(
+          tabBox.left + inset.left,
+          tabBox.top + inset.top,
+          tabBox.right - inset.right,
+          tabBox.bottom - inset.bottom,
+        ),
+      );
+      // The indicator anchors to the item's middle, and so does the label.
+      expect(
+        tester.getCenter(find.text('Output')).dy,
+        tester.getCenter(hoverFill()).dy,
+      );
+    });
+
+    testWidgets('hovering a tab moves no label', (tester) async {
+      await pumpPanel(tester, tabCount: 2);
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await gesture.addPointer(location: Offset.zero);
+      addTearDown(gesture.removePointer);
+
+      List<Rect> labels() => [
+        tester.getRect(find.text('Problems')),
+        tester.getRect(find.text('Output')),
+      ];
+      final before = labels();
+
+      await gesture.moveTo(tester.getCenter(find.text('Output')));
+      await tester.pumpAndSettle();
+      // Hover changes the indicator's colour and nothing else in the layout.
+      expect(labels(), before);
+    });
+
+    testWidgets('a tab pads its label by spacing.size100', (tester) async {
+      await pumpPanel(tester, tabCount: 2);
+      // `tabs.css` `.action-item:not(.icon) { padding: 0 spacing.size100 }`,
+      // the same 10px `paneCompositePart.css` gives the base treatment.
+      final label = tester.getRect(find.text('Problems'));
+      final next = tester.getRect(find.text('Output'));
+      expect(
+        next.left - label.right,
+        2 * WorkbenchLayoutConstants.panelTabPadding,
+      );
     });
 
     testWidgets('the base treatment keeps the part title tier', (tester) async {
