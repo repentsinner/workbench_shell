@@ -75,6 +75,10 @@ EdgeInsets _indicatorPadding(double stripHeight) {
   );
 }
 
+/// Space [TabBar] reserves under each tab for the base treatment's underline;
+/// the framework's own default, kept so that layout is unchanged.
+const double _underlineIndicatorWeight = 2;
+
 class WorkbenchTabbedPanel extends StatefulWidget {
   /// Tabs in display order. Must be non-empty.
   final List<WorkbenchPanelTab> tabs;
@@ -244,113 +248,121 @@ class _WorkbenchTabbedPanelState extends State<WorkbenchTabbedPanel>
             height: stripHeight,
             padding: stripInset,
             child: Row(
-                children: [
-                  Expanded(
-                    child: TabBar(
-                      controller: _tabController,
-                      isScrollable: true,
-                      tabAlignment: TabAlignment.start,
-                      labelColor: theme.tabBarLabelColor,
-                      unselectedLabelColor: theme.tabBarUnselectedLabelColor,
-                      labelStyle: tabLabel.copyWith(
-                        color: theme.tabBarLabelColor,
-                      ),
-                      unselectedLabelStyle: tabLabel.copyWith(
-                        color: theme.tabBarUnselectedLabelColor,
-                      ),
-                      dividerColor: theme.tabBarDividerColor,
-                      // Suppress Material's hover/focus/pressed overlay box;
-                      // the §spec:tab-strip-canon canon is a label-colour transition with no
-                      // background overlay.
-                      overlayColor: const WidgetStatePropertyAll(
-                        Colors.transparent,
-                      ),
-                      // The treatment marks the active tab with a filled
-                      // rounded target rather than a rule along one edge:
-                      // `tabs.css` re-anchors the composite bar's
-                      // `active-item-indicator` to the item's middle, sizes it
-                      // to spacing.size240 and rounds it at the controls tier
-                      // (§spec:modern-ui-surfaces). Base VS Code keeps the
-                      // underline.
-                      // The pill spans the tab, where the underline spans the
-                      // label; both take the tab's own box here so the two
-                      // branches differ only in what they paint.
-                      indicatorSize: TabBarIndicatorSize.tab,
-                      indicatorPadding: modernUI
-                          ? _indicatorPadding(stripHeight)
-                          : EdgeInsets.zero,
-                      indicator: modernUI
-                          ? BoxDecoration(
-                              color: theme.panelTabActiveBackground,
-                              borderRadius:
-                                  WorkbenchLayoutConstants.controlsRadius,
-                            )
-                          : UnderlineTabIndicator(
-                              borderSide: BorderSide(
-                                color: theme.tabBarIndicatorColor,
-                              ),
-                            ),
-                      tabs: [
-                        for (var i = 0; i < widget.tabs.length; i++)
-                          Tab(
-                            child: _HoverableTabLabel(
-                              controller: _tabController,
-                              tabIndex: i,
-                              activeColor: modernUI
-                                  ? theme.panelTabActiveForeground
-                                  : theme.tabBarLabelColor,
-                              inactiveColor: theme.tabBarUnselectedLabelColor,
-                              // Hover tints inactive labels toward the
-                              // active-tab text colour (the
-                              // panelTitle.activeForeground accent),
-                              // not the selection underline. The selection
-                              // underline is a "this is the active tab"
-                              // signal, while hover is "if you click this
-                              // tab will become active" — visually closer
-                              // to the active text colour.
-                              inactiveHoverColor: modernUI
-                                  ? theme.panelTabHoverForeground
-                                  : theme.tabBarLabelColor,
-                              inactiveHoverBackground: modernUI
-                                  ? theme.panelTabHoverBackground
-                                  : null,
-                              hoverInset: modernUI
-                                  ? _indicatorPadding(stripHeight)
-                                  : EdgeInsets.zero,
-                              child: _buildTabLabel(
-                                context,
-                                theme,
-                                widget.tabs[i],
-                              ),
+              children: [
+                Expanded(
+                  child: TabBar(
+                    controller: _tabController,
+                    isScrollable: true,
+                    tabAlignment: TabAlignment.start,
+                    // Each tab pads its own label, so the box the hover fill
+                    // insets from is the whole tab, as the indicator's is.
+                    labelPadding: EdgeInsets.zero,
+                    // TabBar reserves `indicatorWeight` under every tab for
+                    // an underline. The pill spans the whole band instead,
+                    // so reserving it would lift the label and the hover
+                    // fill off the pill's middle.
+                    indicatorWeight: modernUI ? 0 : _underlineIndicatorWeight,
+                    labelColor: theme.tabBarLabelColor,
+                    unselectedLabelColor: theme.tabBarUnselectedLabelColor,
+                    labelStyle: tabLabel.copyWith(
+                      color: theme.tabBarLabelColor,
+                    ),
+                    unselectedLabelStyle: tabLabel.copyWith(
+                      color: theme.tabBarUnselectedLabelColor,
+                    ),
+                    dividerColor: theme.tabBarDividerColor,
+                    // Suppress Material's hover/focus/pressed overlay box;
+                    // the §spec:tab-strip-canon canon is a label-colour transition with no
+                    // background overlay.
+                    overlayColor: const WidgetStatePropertyAll(
+                      Colors.transparent,
+                    ),
+                    // The treatment marks the active tab with a filled
+                    // rounded target rather than a rule along one edge:
+                    // `tabs.css` re-anchors the composite bar's
+                    // `active-item-indicator` to the item's middle, sizes it
+                    // to spacing.size240 and rounds it at the controls tier
+                    // (§spec:modern-ui-surfaces). Base VS Code keeps the
+                    // underline.
+                    // The pill spans the tab, where the underline spans the
+                    // label; both take the tab's own box here so the two
+                    // branches differ only in what they paint.
+                    indicatorSize: TabBarIndicatorSize.tab,
+                    indicatorPadding: modernUI
+                        ? _indicatorPadding(stripHeight)
+                        : EdgeInsets.zero,
+                    indicator: modernUI
+                        ? BoxDecoration(
+                            color: theme.panelTabActiveBackground,
+                            borderRadius:
+                                WorkbenchLayoutConstants.controlsRadius,
+                          )
+                        : UnderlineTabIndicator(
+                            borderSide: BorderSide(
+                              color: theme.tabBarIndicatorColor,
                             ),
                           ),
-                      ],
-                    ),
+                    tabs: [
+                      for (var i = 0; i < widget.tabs.length; i++)
+                        Tab(
+                          child: _HoverableTabLabel(
+                            controller: _tabController,
+                            tabIndex: i,
+                            activeColor: modernUI
+                                ? theme.panelTabActiveForeground
+                                : theme.tabBarLabelColor,
+                            inactiveColor: theme.tabBarUnselectedLabelColor,
+                            // Hover tints inactive labels toward the
+                            // active-tab text colour (the
+                            // panelTitle.activeForeground accent),
+                            // not the selection underline. The selection
+                            // underline is a "this is the active tab"
+                            // signal, while hover is "if you click this
+                            // tab will become active" — visually closer
+                            // to the active text colour.
+                            inactiveHoverColor: modernUI
+                                ? theme.panelTabHoverForeground
+                                : theme.tabBarLabelColor,
+                            inactiveHoverBackground: modernUI
+                                ? theme.panelTabHoverBackground
+                                : null,
+                            hoverInset: modernUI
+                                ? _indicatorPadding(stripHeight)
+                                : EdgeInsets.zero,
+                            child: _buildTabLabel(
+                              context,
+                              theme,
+                              widget.tabs[i],
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                  IconButton(
-                    icon: const Icon(
-                      Symbols.close_rounded,
-                      size: WorkbenchLayoutConstants.iconMd,
-                    ),
-                    color: theme.descriptionForeground,
-                    // Hover paints from the shell's own token, not from
-                    // the host's icon button theme (§spec:hover-canon).
-                    style: toolbarHoverStyle(
-                      theme,
-                      foreground: theme.descriptionForeground,
-                    ),
-                    tooltip: widget.closeButtonTooltip,
-                    onPressed: widget.onTogglePanel,
-                    padding: const EdgeInsets.all(
-                      WorkbenchLayoutConstants.spacingSize40,
-                    ),
-                    constraints: const BoxConstraints(
-                      minWidth: WorkbenchLayoutConstants.iconXl,
-                      minHeight: WorkbenchLayoutConstants.iconXl,
-                    ),
+                ),
+                IconButton(
+                  icon: const Icon(
+                    Symbols.close_rounded,
+                    size: WorkbenchLayoutConstants.iconMd,
                   ),
-                ],
-              ),
+                  color: theme.descriptionForeground,
+                  // Hover paints from the shell's own token, not from
+                  // the host's icon button theme (§spec:hover-canon).
+                  style: toolbarHoverStyle(
+                    theme,
+                    foreground: theme.descriptionForeground,
+                  ),
+                  tooltip: widget.closeButtonTooltip,
+                  onPressed: widget.onTogglePanel,
+                  padding: const EdgeInsets.all(
+                    WorkbenchLayoutConstants.spacingSize40,
+                  ),
+                  constraints: const BoxConstraints(
+                    minWidth: WorkbenchLayoutConstants.iconXl,
+                    minHeight: WorkbenchLayoutConstants.iconXl,
+                  ),
+                ),
+              ],
+            ),
           ),
           Expanded(
             child: TabBarView(
@@ -525,23 +537,40 @@ class _HoverableTabLabelState extends State<_HoverableTabLabel> {
       ),
     );
     // The active tab's fill is the TabBar's own indicator, so only a hovered
-    // *inactive* tab paints one here — the two would otherwise stack.
+    // *inactive* tab paints one here — the two would otherwise stack. The
+    // fill sits behind the label at the indicator's box and never enters the
+    // layout, so hovering moves no label (`tabs.css` changes only the
+    // indicator's colour on `:hover`).
     final fill = widget.inactiveHoverBackground;
     return MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
-      child: (_hovering && !isActive && fill != null)
-          ? Padding(
-              padding: widget.hoverInset,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: fill,
-                  borderRadius: WorkbenchLayoutConstants.controlsRadius,
+      child: SizedBox(
+        height: double.infinity,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            if (_hovering && !isActive && fill != null)
+              Positioned.fill(
+                child: Padding(
+                  padding: widget.hoverInset,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: fill,
+                      borderRadius: WorkbenchLayoutConstants.controlsRadius,
+                    ),
+                  ),
                 ),
-                child: label,
               ),
-            )
-          : label,
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: WorkbenchLayoutConstants.panelTabPadding,
+              ),
+              child: label,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
