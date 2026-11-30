@@ -1,3 +1,10 @@
+## [1.3.1](https://github.com/repentsinner/workbench_shell/compare/v1.3.0...v1.3.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **panel:** hover a panel tab in the active pill's box ([c853c66](https://github.com/repentsinner/workbench_shell/commit/c853c66983b68d0855e13eb5d191a19ec62126a4))
+
 # [1.3.0](https://github.com/repentsinner/workbench_shell/compare/v1.2.0...v1.3.0) (2026-11-25)
 
 
