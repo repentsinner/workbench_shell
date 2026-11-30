@@ -1,3 +1,10 @@
+# [1.4.0](https://github.com/repentsinner/workbench_shell/compare/v1.3.1...v1.4.0) (2026-11-30)
+
+
+### Features
+
+* **layout:** size the bottom panel as a share of the band, bounded by the editor ([ac178d9](https://github.com/repentsinner/workbench_shell/commit/ac178d9c3aea12bafaef63adf0890cccde396354))
+
 ## [1.3.1](https://github.com/repentsinner/workbench_shell/compare/v1.3.0...v1.3.1) (2026-11-30)
 
 
