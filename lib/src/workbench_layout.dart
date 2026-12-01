@@ -33,27 +33,29 @@ enum WorkbenchPanelAlignment { center, justify, left, right }
 /// How tightly the workbench packs its Modern UI cards
 /// (§spec:modern-ui-surfaces). VS Code's `window.density.layout` names its two
 /// values `default` and `compact`; `default` is a Dart reserved word, so the
-/// first is [standard]. Compact closes the gap *between* cards, squares their
-/// corners and tightens the activity bar's internal rhythm. The gutter around
-/// the cluster's *perimeter* is the same either way, so the workbench keeps its
-/// breathing room against window chrome whichever density is set.
+/// first is [standard]. Compact closes the gap *between* cards and the gutter
+/// around the cluster's *perimeter*, squares the corners and tightens the
+/// activity bar's internal rhythm, so the cluster meets window chrome
+/// edge-to-edge.
 ///
 /// Each value carries the metrics it resolves, so a call site reads the
 /// quantity it means rather than re-deriving one from a density check. Values
-/// are read at VS Code 1.138.0 and pinned in [WorkbenchLayoutConstants].
+/// are read at VS Code 1.148.0 and pinned in [WorkbenchLayoutConstants].
 enum WorkbenchLayoutDensity {
   /// VS Code's `default`: cards float a gap apart with rounded corners.
   standard(
     cardGap: WorkbenchLayoutConstants.floatingCardGap,
+    cardPerimeter: WorkbenchLayoutConstants.floatingCardPerimeter,
     cardRadius: WorkbenchLayoutConstants.floatingCardRadius,
     activityBarLane: WorkbenchLayoutConstants.activityBarLane,
     activityBarItemGap: WorkbenchLayoutConstants.activityBarItemGap,
   ),
 
   /// VS Code's `compact`: the cards join into one cluster, square-cornered and
-  /// edge-to-edge, inside the same perimeter gutter.
+  /// edge-to-edge, with no perimeter gutter against window chrome.
   compact(
     cardGap: WorkbenchLayoutConstants.compactFloatingCardGap,
+    cardPerimeter: WorkbenchLayoutConstants.compactFloatingCardPerimeter,
     cardRadius: WorkbenchLayoutConstants.compactFloatingCardRadius,
     activityBarLane: WorkbenchLayoutConstants.compactActivityBarLane,
     activityBarItemGap: WorkbenchLayoutConstants.compactActivityBarItemGap,
@@ -61,6 +63,7 @@ enum WorkbenchLayoutDensity {
 
   const WorkbenchLayoutDensity({
     required this.cardGap,
+    required this.cardPerimeter,
     required this.cardRadius,
     required this.activityBarLane,
     required this.activityBarItemGap,
@@ -89,9 +92,9 @@ enum WorkbenchLayoutDensity {
   final double activityBarItemGap;
 
   /// Gutter a card reserves on an edge facing window chrome rather than
-  /// another card. Density-invariant: upstream's `getFloatingPanelOuterMargin`
-  /// resolves the same step in both densities, and only [cardGap] differs.
-  double get cardPerimeter => WorkbenchLayoutConstants.floatingCardPerimeter;
+  /// another card. Upstream resolves it through `getFloatingPanelOuterMargin`,
+  /// apart from [cardGap], though both close at [compact].
+  final double cardPerimeter;
 
   /// Whether adjacent cards abut, so one neighbour draws each shared seam
   /// rather than both. At [standard] every card stands clear and draws its own
@@ -106,10 +109,13 @@ enum WorkbenchLayoutDensity {
   /// The rail's whole layout allocation — the icon column, the lane beside it,
   /// and the cluster's perimeter gutter (VS Code
   /// `ActivitybarPart.minimumWidth`). The icon column keeps its own width in
-  /// both densities; only the lane narrows.
+  /// both densities; the lane and the gutter narrow.
   double get activityBarWidth => switch (this) {
     standard => WorkbenchLayoutConstants.activityBarWidth,
-    compact => WorkbenchLayoutConstants.railWidthForLane(activityBarLane),
+    compact => WorkbenchLayoutConstants.railWidthForLane(
+      activityBarLane,
+      perimeter: cardPerimeter,
+    ),
   };
 }
 
@@ -121,11 +127,11 @@ enum _CardEdge { left, right }
 /// gutter the edge reserves and the stroke it draws both follow from this, so
 /// the two cannot drift apart — the failure upstream's split between
 /// `getFloatingPanelMargin` and `getFloatingPanelOuterMargin` exists to
-/// prevent, and which is invisible at the default density where both resolve
-/// the same step.
+/// prevent. It stays invisible while the two resolve the same step, as they do
+/// in both densities at upstream's default panel spacing.
 enum _CardEdgeKind {
-  /// Window chrome. Reserves the density-invariant perimeter gutter and always
-  /// draws the cluster's outer stroke.
+  /// Window chrome. Reserves the density's perimeter gutter and always draws
+  /// the cluster's outer stroke.
   perimeter,
 
   /// A neighbouring card, on the edge that leads. Under the leading-margin
@@ -623,11 +629,11 @@ class WorkbenchLayout extends StatefulWidget {
 
   /// Externally controlled layout density (§spec:modern-ui-surfaces). When
   /// non-null, the shell frames every part at this density — the gap between
-  /// cards, their corner radii and the activity bar's internal rhythm — and
-  /// delegates changes to [onLayoutDensityChanged]; the host owns the state.
-  /// When null, the shell tracks the density internally (uncontrolled), seeded
-  /// from [initialLayoutDensity]. The gutter around the cluster's perimeter is
-  /// the same at either density.
+  /// cards, the gutter around the cluster, their corner radii, the activity
+  /// bar's internal rhythm and the status bar's insets — and delegates changes
+  /// to [onLayoutDensityChanged]; the host owns the state. When null, the
+  /// shell tracks the density internally (uncontrolled), seeded from
+  /// [initialLayoutDensity].
   final WorkbenchLayoutDensity? layoutDensity;
 
   /// Called when the layout density changes. Required when [layoutDensity] is
@@ -1316,6 +1322,7 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
     if (_zenMode) {
       return WorkbenchSurfaceTreatment(
         modernUI: _modernUI,
+        density: _layoutDensity,
         child: Scaffold(
           backgroundColor: _backdrop(theme),
           body: SafeArea(child: editorContent),
@@ -1342,9 +1349,9 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
     // gap it leads with toward the next card, the cluster's perimeter gutter
     // against window chrome, or nothing where the neighbour leads or the two
     // meet flush. Naming the edge rather than the number is what lets the
-    // density resolve the two apart — they measure the same 4px at the default
-    // density and diverge under compact. Every gutter is consumed from the
-    // part's own allocation, so nothing here reflows the grid.
+    // density resolve the two apart, as upstream's two margin functions do,
+    // though both densities resolve them alike. Every gutter is consumed from
+    // the part's own allocation, so nothing here reflows the grid.
     final density = _layoutDensity;
     final modernUI = _modernUI;
 
@@ -1650,11 +1657,12 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
       if (!rightInside) ...rightGroup,
     ];
 
-    // The treatment reaches parts the layout does not build — the host's status
-    // bar and its view pane bodies — through the element tree rather than a
-    // constructor argument (§spec:modern-ui-surfaces).
+    // The treatment and its density reach parts the layout does not build —
+    // the host's status bar and its view pane bodies — through the element
+    // tree rather than a constructor argument (§spec:modern-ui-surfaces).
     return WorkbenchSurfaceTreatment(
       modernUI: modernUI,
+      density: density,
       child: Scaffold(
         backgroundColor: _backdrop(theme),
         body: SafeArea(

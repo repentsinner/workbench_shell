@@ -2,10 +2,12 @@ import 'package:flutter/widgets.dart';
 import 'package:meta/meta.dart';
 
 import 'layout_constants.dart';
+import 'workbench_layout.dart';
 import 'workbench_theme.dart';
 
 /// Publishes whether the workbench renders VS Code's Modern UI surface
-/// treatment (§spec:modern-ui-surfaces) to every part below the shell.
+/// treatment (§spec:modern-ui-surfaces), and at which density, to every part
+/// below the shell.
 ///
 /// The treatment reaches surfaces the layout does not build: a host supplies
 /// its own status bar, and a host's view panes are inflated from
@@ -26,9 +28,14 @@ class WorkbenchSurfaceTreatment extends InheritedWidget {
   /// Whether the parts below render as Modern UI cards.
   final bool modernUI;
 
+  /// How tightly the treatment packs the parts below. Inert while [modernUI]
+  /// is off, as upstream's density is.
+  final WorkbenchLayoutDensity density;
+
   const WorkbenchSurfaceTreatment({
     super.key,
     required this.modernUI,
+    this.density = WorkbenchLayoutDensity.standard,
     required super.child,
   });
 
@@ -38,6 +45,15 @@ class WorkbenchSurfaceTreatment extends InheritedWidget {
           .dependOnInheritedWidgetOfExactType<WorkbenchSurfaceTreatment>()
           ?.modernUI ??
       true;
+
+  /// The density in force at [context]. A part built outside a
+  /// `WorkbenchLayout` reads [WorkbenchLayoutDensity.standard], upstream's
+  /// `default`.
+  static WorkbenchLayoutDensity densityOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<WorkbenchSurfaceTreatment>()
+          ?.density ??
+      WorkbenchLayoutDensity.standard;
 
   /// The view-pane header band in force at [context]. The treatment raises the
   /// base `splitview` `HEADER_SIZE` to the spacing ramp's 28px step, and both
@@ -104,17 +120,51 @@ class WorkbenchSurfaceTreatment extends InheritedWidget {
 
   /// The inset the status bar pads its item row by. The bar is a rail inside
   /// the cluster rather than a card, so it takes no border or radius of its
-  /// own, but `floatingPanels.css` insets its content `spacing.size60`
-  /// horizontally. `statusBar.css` overrides the vertical pair: no inset above
-  /// and `spacing.size40` below. Base VS Code's `statusbarpart.css` pads the
+  /// own, but `floatingPanels.css` pads the part `spacing.size120`
+  /// horizontally, `spacing.size80` at compact, and `spacing.size20` above
+  /// and below in both densities. Base VS Code's `statusbarpart.css` pads the
   /// part not at all (§spec:modern-ui-surfaces).
-  static EdgeInsets statusBarInsetFor(bool modernUI) =>
-      modernUI ? _modernStatusBarInset : EdgeInsets.zero;
+  static EdgeInsets statusBarInsetFor(
+    bool modernUI,
+    WorkbenchLayoutDensity density,
+  ) {
+    if (!modernUI) return EdgeInsets.zero;
+    return switch (density) {
+      WorkbenchLayoutDensity.standard => _modernStatusBarInset,
+      WorkbenchLayoutDensity.compact => _compactStatusBarInset,
+    };
+  }
 
-  static const _modernStatusBarInset = EdgeInsets.only(
-    left: WorkbenchLayoutConstants.spacingSize60,
-    right: WorkbenchLayoutConstants.spacingSize60,
-    bottom: WorkbenchLayoutConstants.spacingSize40,
+  static const _modernStatusBarInset = EdgeInsets.symmetric(
+    horizontal: WorkbenchLayoutConstants.spacingSize120,
+    vertical: WorkbenchLayoutConstants.spacingSize20,
+  );
+  static const _compactStatusBarInset = EdgeInsets.symmetric(
+    horizontal: WorkbenchLayoutConstants.spacingSize80,
+    vertical: WorkbenchLayoutConstants.spacingSize20,
+  );
+
+  /// The padding the first leading and last trailing status bar items take in
+  /// place of their own. `floatingPanels.css` zeroes those items' padding and
+  /// pads their labels `0 spacing.size60`, or `spacing.size40` at compact, so
+  /// an edge item's fill starts at the part inset. Null off the treatment,
+  /// where the items keep their own padding (§spec:modern-ui-surfaces).
+  static EdgeInsets? statusBarEdgeItemPaddingFor(
+    bool modernUI,
+    WorkbenchLayoutDensity density,
+  ) {
+    if (!modernUI) return null;
+    return switch (density) {
+      WorkbenchLayoutDensity.standard => _modernStatusBarEdgeItemPadding,
+      WorkbenchLayoutDensity.compact => _compactStatusBarEdgeItemPadding,
+    };
+  }
+
+  static const _modernStatusBarEdgeItemPadding = EdgeInsets.symmetric(
+    horizontal: WorkbenchLayoutConstants.spacingSize60,
+  );
+  static const _compactStatusBarEdgeItemPadding = EdgeInsets.symmetric(
+    horizontal: WorkbenchLayoutConstants.spacingSize40,
   );
 
   /// The radius a status bar item rounds its fill at, so an item that paints a
@@ -142,7 +192,7 @@ class WorkbenchSurfaceTreatment extends InheritedWidget {
   /// allocates.
   static double statusBarHeight(BuildContext context) => of(context)
       ? WorkbenchLayoutConstants.statusBarHeight +
-            WorkbenchLayoutConstants.statusBarFloatingSkirt
+            densityOf(context).statusBarSkirt
       : WorkbenchLayoutConstants.statusBarHeight;
 
   /// The casing a chrome title renders in at [context]. The treatment's
@@ -191,5 +241,5 @@ class WorkbenchSurfaceTreatment extends InheritedWidget {
 
   @override
   bool updateShouldNotify(WorkbenchSurfaceTreatment oldWidget) =>
-      oldWidget.modernUI != modernUI;
+      oldWidget.modernUI != modernUI || oldWidget.density != density;
 }

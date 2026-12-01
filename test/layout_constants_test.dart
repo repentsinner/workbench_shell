@@ -171,9 +171,10 @@ void main() {
   });
 
   group('WorkbenchLayoutDensity (§spec:modern-ui-surfaces)', () {
-    // Pins what each density resolves, read at VS Code 1.138.0. The two
+    // Pins what each density resolves, read at VS Code 1.148.0. The two
     // quantities that look alike at the default density — the gap between
-    // cards and the cluster's perimeter gutter — are what compact separates.
+    // cards and the cluster's perimeter gutter — are separate constants
+    // upstream, though compact closes both.
     test('the inter-card gap closes under compact', () {
       // layoutService.ts FLOATING_PANEL_MARGIN = 4 /
       // COMPACT_FLOATING_PANEL_MARGIN = 0, via getFloatingPanelMargin.
@@ -182,13 +183,20 @@ void main() {
       expect(WorkbenchLayoutDensity.compact.cardGap, 0.0);
     });
 
-    test('the cluster perimeter gutter is density-invariant', () {
+    test('the cluster perimeter gutter closes under compact', () {
       // layoutService.ts getFloatingPanelOuterMargin resolves
-      // FLOATING_PANEL_MARGIN = 4 or COMPACT_FLOATING_PANEL_OUTER_MARGIN = 4.
+      // FLOATING_PANEL_MARGIN = 4 or COMPACT_FLOATING_PANEL_OUTER_MARGIN = 0.
       expect(WorkbenchLayoutConstants.floatingCardPerimeter, 4.0);
-      for (final density in WorkbenchLayoutDensity.values) {
-        expect(density.cardPerimeter, 4.0, reason: '$density perimeter');
-      }
+      expect(WorkbenchLayoutConstants.compactFloatingCardPerimeter, 0.0);
+      expect(WorkbenchLayoutDensity.standard.cardPerimeter, 4.0);
+      expect(WorkbenchLayoutDensity.compact.cardPerimeter, 0.0);
+    });
+
+    test('compact narrows the status bar skirt', () {
+      // statusbarPart.ts FLOATING_BOTTOM_PADDING = 6 /
+      // COMPACT_DENSITY_FLOATING_BOTTOM_PADDING = 4, via floatingBottomPadding.
+      expect(WorkbenchLayoutDensity.standard.statusBarSkirt, 6.0);
+      expect(WorkbenchLayoutDensity.compact.statusBarSkirt, 4.0);
     });
 
     test('compact squares the card corners', () {
@@ -210,13 +218,13 @@ void main() {
     test('the rail icon column keeps its own width in both densities', () {
       // activitybarPart.ts baseWidth branches on the activity bar's *size*
       // setting, not on the density, so FLOATING_ACTIVITYBAR_WIDTH = 36 holds
-      // either way. The allocation narrows only because the lane does:
-      // 36 + 8 + 4 = 48 becomes 36 + 4 + 4 = 44.
+      // either way. The allocation narrows because the lane and the perimeter
+      // gutter do: 36 + 8 + 4 = 48 becomes 36 + 4 + 0 = 40.
       expect(
         WorkbenchLayoutDensity.standard.activityBarWidth,
         WorkbenchLayoutConstants.activityBarWidth,
       );
-      expect(WorkbenchLayoutDensity.compact.activityBarWidth, 44.0);
+      expect(WorkbenchLayoutDensity.compact.activityBarWidth, 40.0);
     });
 
     test('each density halves its own lane to inset the icon column', () {

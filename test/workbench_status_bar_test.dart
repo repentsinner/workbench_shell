@@ -82,6 +82,22 @@ void main() {
       );
     });
 
+    testWidgets('narrows the skirt at compact density', (tester) async {
+      // statusbarPart.ts COMPACT_DENSITY_FLOATING_BOTTOM_PADDING = 4, so the
+      // compact bar reserves 22 + 4 = 26.
+      await tester.pumpWidget(
+        wrapWithTheme(
+          const WorkbenchStatusBar(),
+          density: WorkbenchLayoutDensity.compact,
+        ),
+      );
+      expect(
+        tester.getSize(find.byType(WorkbenchStatusBar)).height,
+        WorkbenchLayoutConstants.statusBarHeight +
+            WorkbenchLayoutConstants.compactStatusBarFloatingSkirt,
+      );
+    });
+
     testWidgets('drops the skirt with the treatment off', (tester) async {
       await tester.pumpWidget(
         wrapWithTheme(const WorkbenchStatusBar(), modernUI: false),
@@ -119,24 +135,109 @@ void main() {
       expect(size.height, WorkbenchLayoutConstants.statusBarHeight);
     });
 
-    testWidgets('insets its item row at the part tier', (tester) async {
-      // `floatingPanels.css` insets it `size60` horizontally; `statusBar.css`
-      // overrides the vertical pair to no top inset and `size40` below
+    testWidgets('insets its item row per density', (tester) async {
+      // `floatingPanels.css` pads the part `size120` horizontally, `size80`
+      // at compact, and `size20` above and below in both densities
       // (§spec:modern-ui-surfaces).
+      for (final (density, horizontal) in [
+        (
+          WorkbenchLayoutDensity.standard,
+          WorkbenchLayoutConstants.spacingSize120,
+        ),
+        (
+          WorkbenchLayoutDensity.compact,
+          WorkbenchLayoutConstants.spacingSize80,
+        ),
+      ]) {
+        await tester.pumpWidget(
+          wrapWithTheme(
+            const WorkbenchStatusBar(
+              leading: [WorkbenchStatusBarItem(label: 'Left')],
+            ),
+            density: density,
+          ),
+        );
+        expect(
+          _barContainer(tester).padding,
+          EdgeInsets.symmetric(
+            horizontal: horizontal,
+            vertical: WorkbenchLayoutConstants.spacingSize20,
+          ),
+          reason: '$density inset',
+        );
+      }
+    });
+
+    testWidgets('the edge items own the edge inset', (tester) async {
+      // `floatingPanels.css` zeroes the first and last items' own padding and
+      // pads their labels `0 size60`, or `size40` at compact. The pill starts
+      // at the part inset and the content one label pad further in.
+      for (final (density, inset, labelPad) in [
+        (
+          WorkbenchLayoutDensity.standard,
+          WorkbenchLayoutConstants.spacingSize120,
+          WorkbenchLayoutConstants.spacingSize60,
+        ),
+        (
+          WorkbenchLayoutDensity.compact,
+          WorkbenchLayoutConstants.spacingSize80,
+          WorkbenchLayoutConstants.spacingSize40,
+        ),
+      ]) {
+        await tester.pumpWidget(
+          wrapWithTheme(
+            WorkbenchStatusBar(
+              leading: [
+                WorkbenchStatusBarAction(label: 'First', onTap: () {}),
+                WorkbenchStatusBarAction(label: 'Second', onTap: () {}),
+              ],
+              trailing: [WorkbenchStatusBarAction(label: 'Last', onTap: () {})],
+            ),
+            density: density,
+          ),
+        );
+        final bar = tester.getRect(find.byType(WorkbenchStatusBar));
+        Rect pill(String label) => tester.getRect(
+          find.ancestor(of: find.text(label), matching: find.byType(InkWell)),
+        );
+        Rect content(String label) => tester.getRect(find.text(label));
+
+        expect(pill('First').left - bar.left, inset, reason: '$density');
+        expect(
+          content('First').left - bar.left,
+          inset + labelPad,
+          reason: '$density',
+        );
+        expect(bar.right - pill('Last').right, inset, reason: '$density');
+        expect(
+          bar.right - content('Last').right,
+          inset + labelPad,
+          reason: '$density',
+        );
+        // An interior item keeps the shell's own item padding.
+        expect(
+          content('Second').left - pill('Second').left,
+          WorkbenchLayoutConstants.spacingSize80,
+          reason: '$density',
+        );
+      }
+    });
+
+    testWidgets('the edge items keep the item padding off the treatment', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         wrapWithTheme(
           const WorkbenchStatusBar(
-            leading: [WorkbenchStatusBarItem(label: 'Left')],
+            leading: [WorkbenchStatusBarItem(label: 'First')],
           ),
+          modernUI: false,
         ),
       );
       expect(
-        _barContainer(tester).padding,
-        const EdgeInsets.only(
-          left: WorkbenchLayoutConstants.spacingSize60,
-          right: WorkbenchLayoutConstants.spacingSize60,
-          bottom: WorkbenchLayoutConstants.spacingSize40,
-        ),
+        tester.getRect(find.text('First')).left -
+            tester.getRect(find.byType(WorkbenchStatusBar)).left,
+        WorkbenchLayoutConstants.spacingSize80,
       );
     });
 
@@ -155,7 +256,7 @@ void main() {
     testWidgets('the inset content box still holds an icon and its label', (
       tester,
     ) async {
-      // The bottom inset comes out of the bar's height plus its skirt, which
+      // The vertical insets come out of the bar's height plus its skirt, which
       // leaves a 24px content box. Neither the 17px status icon nor the 12px
       // label may outgrow it (§spec:modern-ui-surfaces).
       await tester.pumpWidget(
@@ -173,7 +274,7 @@ void main() {
       const content =
           WorkbenchLayoutConstants.statusBarHeight +
           WorkbenchLayoutConstants.statusBarFloatingSkirt -
-          WorkbenchLayoutConstants.spacingSize40;
+          2 * WorkbenchLayoutConstants.spacingSize20;
       expect(
         tester.getSize(find.byIcon(Symbols.wifi_rounded)).height,
         lessThanOrEqualTo(content),

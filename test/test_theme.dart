@@ -15,19 +15,25 @@ final WorkbenchTheme testWorkbenchTheme = WorkbenchTheme.fromVscodeColorMap(
 
 /// Wrap a widget in a [MaterialApp] with [testWorkbenchTheme] installed.
 ///
-/// [modernUI] publishes the surface treatment the way `WorkbenchLayout` does
-/// (§spec:modern-ui-surfaces), so a primitive can be pumped under either
-/// treatment without hand-rolling the inherited widget. [theme] overrides the
-/// shared fixture for a test that needs particular tokens.
+/// [modernUI] and [density] publish the surface treatment the way
+/// `WorkbenchLayout` does (§spec:modern-ui-surfaces), so a primitive can be
+/// pumped under either treatment and density without hand-rolling the
+/// inherited widget. [theme] overrides the shared fixture for a test that
+/// needs particular tokens.
 Widget wrapWithTheme(
   Widget child, {
   bool modernUI = true,
+  WorkbenchLayoutDensity density = WorkbenchLayoutDensity.standard,
   WorkbenchTheme? theme,
 }) {
   return MaterialApp(
     theme: ThemeData.dark().copyWith(extensions: [theme ?? testWorkbenchTheme]),
     home: Scaffold(
-      body: WorkbenchSurfaceTreatment(modernUI: modernUI, child: child),
+      body: WorkbenchSurfaceTreatment(
+        modernUI: modernUI,
+        density: density,
+        child: child,
+      ),
     ),
   );
 }

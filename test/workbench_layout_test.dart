@@ -2769,6 +2769,45 @@ void main() {
       );
     });
 
+    testWidgets('compact runs the side bar sash highlight to the window edge', (
+      tester,
+    ) async {
+      // Compact closes the perimeter gutter, so the cards the seam divides
+      // reach both ends of the band and so does the highlight.
+      await tester.pumpWidget(
+        _buildApp(initialLayoutDensity: WorkbenchLayoutDensity.compact),
+      );
+      final sash = tester.widget<WorkbenchSash>(
+        _sashFinder(Axis.horizontal),
+      );
+      expect(sash.highlightInset, EdgeInsets.zero);
+    });
+
+    testWidgets('a hosted status bar reserves the density skirt', (
+      tester,
+    ) async {
+      // The layout publishes its density to the host's status bar, which
+      // reserves statusbarPart.ts HEIGHT + floatingBottomPadding: 22 + 6 at
+      // the default density and 22 + 4 at compact.
+      for (final (density, height) in [
+        (WorkbenchLayoutDensity.standard, 28.0),
+        (WorkbenchLayoutDensity.compact, 26.0),
+      ]) {
+        await tester.pumpWidget(
+          _buildApp(
+            layoutDensity: density,
+            onLayoutDensityChanged: (_) {},
+            statusBar: const WorkbenchStatusBar(),
+          ),
+        );
+        expect(
+          tester.getSize(find.byType(WorkbenchStatusBar)).height,
+          height,
+          reason: '$density status bar',
+        );
+      }
+    });
+
     testWidgets('renders the composite title in the host casing at the '
         'part-title tier', (tester) async {
       await tester.pumpWidget(_buildApp());
@@ -3263,14 +3302,17 @@ void main() {
         }
       });
 
-      testWidgets('the cluster perimeter gutter survives compact', (
+      testWidgets('compact closes the cluster perimeter gutter too', (
         tester,
       ) async {
-        // Upstream resolves the perimeter through getFloatingPanelOuterMargin,
-        // whose compact branch is COMPACT_FLOATING_PANEL_OUTER_MARGIN = 4 — the
-        // same step as the default density. Only the gap *between* cards
-        // closes, so the cluster keeps breathing room against window chrome.
-        for (final density in WorkbenchLayoutDensity.values) {
+        // Upstream resolves the perimeter through getFloatingPanelOuterMargin:
+        // FLOATING_PANEL_MARGIN = 4 at the default density and
+        // COMPACT_FLOATING_PANEL_OUTER_MARGIN = 0 at compact, so the compact
+        // cluster meets the window chrome edge-to-edge.
+        for (final (density, expected) in [
+          (WorkbenchLayoutDensity.standard, perimeter),
+          (WorkbenchLayoutDensity.compact, 0.0),
+        ]) {
           await tester.pumpWidget(densityApp(density));
           await tester.pumpAndSettle();
 
@@ -3283,22 +3325,22 @@ void main() {
 
           expect(
             rail.left - layout.left,
-            closeTo(perimeter, 0.001),
+            closeTo(expected, 0.001),
             reason: '$density: rail against the window edge',
           );
           expect(
             rail.top - layout.top,
-            closeTo(perimeter, 0.001),
+            closeTo(expected, 0.001),
             reason: '$density: rail against the top edge',
           );
           expect(
             layout.right - secondary.right,
-            closeTo(perimeter, 0.001),
+            closeTo(expected, 0.001),
             reason: '$density: secondary bar against the window edge',
           );
           expect(
             layout.bottom - statusBarHeight - panel.bottom,
-            closeTo(perimeter, 0.001),
+            closeTo(expected, 0.001),
             reason: '$density: panel against the status bar',
           );
         }
@@ -3336,7 +3378,7 @@ void main() {
             WorkbenchLayoutDensity.standard,
             WorkbenchLayoutConstants.activityBarWidth,
           ),
-          (WorkbenchLayoutDensity.compact, 44.0),
+          (WorkbenchLayoutDensity.compact, 40.0),
         ]) {
           await tester.pumpWidget(densityApp(density));
           await tester.pumpAndSettle();

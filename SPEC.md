@@ -3633,11 +3633,11 @@ place the treatment in the future; it is in the present.
 **The package conforms to upstream's treatment rather than restating
 it.** The card margins, borders, radii, activity bar metrics and pane
 header dimensions are upstream's, read from
-[`floatingPanels.css`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/media/floatingPanels.css),
+[`floatingPanels.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/media/floatingPanels.css),
 [`editorBorder.css`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/contrib/modernUI/browser/media/editorBorder.css),
 [`paneHeaders.css`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/contrib/modernUI/browser/media/paneHeaders.css)
 and
-[`activitybarPart.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/activitybar/activitybarPart.ts),
+[`activitybarPart.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/activitybar/activitybarPart.ts),
 and expressed through §spec:design-size-ladders. Each value is read at
 the latest stable VS Code release rather than upstream `main`, because
 stable is what users run and `main` carries changes a release may still
@@ -3667,23 +3667,32 @@ distinct visual state rather than a re-tuned constant, and the rail
 carries its own width under the treatment.
 
 **Density is a host-configurable property.** VS Code exposes a default
-and a compact density; compact closes the gaps between cards, squares
-their corners and tightens internal insets. The package exposes
+and a compact density; compact closes the gaps between cards and the
+gutter around them, squares their corners and tightens internal insets. The package exposes
 density through the controlled/uncontrolled pattern every other layout
 choice already uses (§spec:layout-customization): an `initial…` seed,
 or a value plus an `on…Changed` callback. The shell holds no
 persistence of its own (§spec:capability-boundary).
 
 **The gap between two cards and the gutter around the cluster are
-separate quantities.** They measure the same step at the default
-density and diverge at compact, where the gap closes and the gutter
-holds, so the workbench keeps its breathing room against window chrome
-however tightly its parts pack. Upstream resolves them through two
-functions for that reason. One constant covering both reads correct
-until the density moves, which is why each edge of a part instead names
-what it faces — window chrome, a card that follows, a card that leads,
-or a flush seam — and the gutter it reserves and the stroke it draws
-both follow from that name.
+separate quantities.** Both measure one spacing step at the default
+density and both close at compact, where the cluster meets window
+chrome edge-to-edge. Upstream still resolves them through two functions,
+because the gap follows a configurable panel spacing and the gutter does
+not. One constant covering both reads correct until the two diverge.
+Each edge of a part therefore names what it faces: window chrome, a
+card that follows, a card that leads, or a flush seam. The gutter it
+reserves and the stroke it draws both follow from that name. The
+cluster gutter and the status bar margin come from
+[`layoutService.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/services/layout/browser/layoutService.ts)
+`COMPACT_FLOATING_PANEL_OUTER_MARGIN` and the compact rule in
+[`floatingPanels.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/media/floatingPanels.css).
+
+**The rail's allocation narrows with both its lane and the gutter.**
+`ActivitybarPart` reserves the cluster gutter plus the rail's own lane
+beside the icon column, so the compact rail allocates 36 + 4 + 0 = 40
+against the default 48
+([`activitybarPart.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/activitybar/activitybarPart.ts)).
 
 **Compact splits each shared seam between its two parts.** With the gap
 closed, a hairline drawn from both sides reads two pixels wide. Each
@@ -3834,25 +3843,36 @@ closes the gaps, so the grips retire with the space they occupied.
 
 **The status bar is a rail inside the cluster, not a card.** It spans
 the full width and takes no border or radius of its own, but the
-treatment insets its content. `floatingPanels.css` sets
-`spacing.size60` on each side, and `statusBar.css` overrides the
-vertical pair to no inset above and `spacing.size40` below. Its items
-round at the controls tier, so
-an item that paints a background reads as a pill rather than a
-rectangle. Upstream's variants
-of that horizontal inset — tightened to the activity bar's own gutter,
-or to the cluster perimeter at compact — key off states the package does
-not have: the activity bar's own compact *size setting* (not the Modern
-UI density) and a hidden activity bar. The shell always renders the
-rail, so the plain inset is the only branch reachable here.
+treatment insets its content. `floatingPanels.css` pads the part
+`spacing.size120` on each side at the default density and
+`spacing.size80` at compact, with `spacing.size20` above and below in
+both. Its items round at the controls tier, so an item that paints a
+background reads as a pill rather than a rectangle.
+
+**The edge items own the edge inset.** The first leading and last
+trailing items give up their own padding and pad their content
+`spacing.size60` on each side, or `spacing.size40` at compact. An edge
+item's pill therefore starts at the part inset, and its content sits 18
+from the window edge at the default density and 12 at compact. Interior
+items keep the shell's own item padding. The values come from the
+status bar rules in
+[`floatingPanels.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/media/floatingPanels.css).
+Upstream's other variants of the part inset key off states the package
+does not have: the activity bar's own compact *size setting* (not the
+Modern UI density) and a hidden activity bar. The shell always renders
+the rail at its one size, so the density is the only branch reachable
+here.
 
 **The bar also grows.** `StatusbarPart` reports
 `HEIGHT + floatingBottomPadding` as the height the workbench reserves,
 where the padding is 6 at the default density, 4 at compact, and zero
-off the treatment. The bar keeps its 22px of content and gains a skirt
-below it, clearing the window edge the way the cards clear it with
-their perimeter gutter. Taking the inset out of the content instead
-would leave the bar six pixels short of upstream's reserved height.
+off the treatment
+([`statusbarPart.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/statusbar/statusbarPart.ts)).
+The bar keeps its 22px of content and gains that skirt, so it stands 28
+tall at the default density and 26 at compact. The shell reads the
+density from the treatment it publishes, so a host-supplied bar reserves
+the same height the layout allocates. Taking the inset out of the
+content instead would leave the bar short of upstream's reserved height.
 
 This is a fourth metric the treatment sets in code rather than CSS, and
 unlike the pane header size, the scrollbar size and the notification row
@@ -3989,16 +4009,6 @@ excluded here, to be specified separately rather than absorbed:
   tree primitive and a pane body is host content
   (§spec:capability-boundary), so there is no shell surface to inset.
   This is a boundary consequence, not deferred work.
-- *Restored corners on the compact cluster's perimeter.* Upstream
-  squares every card corner at compact and then paints the four corners
-  of the *cluster* back at the card radius, from a radial-gradient
-  background stack standing in for a border it can no longer draw. The
-  package squares them all. Each part already declares which of its edges
-  face window chrome, so the question "does this part own a corner of the
-  cluster" is answerable where the radius is chosen; what upstream adds on
-  top is a gradient stack standing in for a border, and the difference it
-  buys is four corners against window chrome. Excluded on that balance,
-  not for want of the information.
 
 **Observable behavior**.
 
@@ -4016,9 +4026,9 @@ excluded here, to be specified separately rather than absorbed:
   icon rather than drawing a left border.
 - A stacked view pane shows an inset rule above it; the first pane in
   a stack shows none.
-- Setting density to compact removes the gaps and corner radii and the
-  parts meet edge-to-edge, one hairline between each pair rather than
-  two, inside an unchanged perimeter gutter.
+- Setting density to compact removes the gaps, the perimeter gutter and
+  the corner radii. The parts meet each other and the window chrome
+  edge-to-edge, with one hairline between each pair rather than two.
 - Side by side with VS Code at the same density, card margins, border
   thickness, corner radii and pane header heights match to the pixel.
 - Turning `modernUI` off packs every part flush and square, restores
@@ -4033,7 +4043,8 @@ excluded here, to be specified separately rather than absorbed:
 - The side bar heading and the panel tab strip stand 32px tall, and the
   activity bar's first and last icons sit clear of the rail's ends.
 - A status bar item that paints a background rounds at the controls
-  tier, and the bar's content is inset from the window edge.
+  tier, and the bar's content is inset from the window edge. The status
+  bar stands 28px tall at the default density and 26px at compact.
 - Clicking a view pane header focuses it and paints no focus ring;
   reaching the same header by keyboard paints one, and Down from a
   clicked header still moves focus to the next.

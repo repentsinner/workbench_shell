@@ -16,7 +16,8 @@ class WorkbenchLayoutConstants {
   /// cluster's perimeter gutter (§spec:modern-ui-surfaces). The rail frames
   /// itself inside this allocation, so the row measures the same 48px it
   /// always did. This is the default density's allocation, which is the value
-  /// upstream states; a narrower lane derives its own via [railWidthForLane].
+  /// upstream states; a narrower lane or gutter derives its own via
+  /// [railWidthForLane].
   static const double activityBarWidth = 48.0;
 
   /// Sidebar default width.
@@ -444,8 +445,9 @@ class WorkbenchLayoutConstants {
   /// gap on its leading edge, so a trailing edge carries one only where no
   /// card follows it.
   ///
-  /// Distinct from [floatingCardPerimeter], which the two densities resolve
-  /// differently: this gap closes under compact, the perimeter does not.
+  /// Distinct from [floatingCardPerimeter]: upstream resolves the gap through
+  /// `getFloatingPanelMargin` and the perimeter through
+  /// `getFloatingPanelOuterMargin`, though compact closes both.
   static const double floatingCardGap = spacingSize40;
 
   /// The same gap at the compact density: closed, so adjacent cards meet
@@ -455,17 +457,22 @@ class WorkbenchLayoutConstants {
   static const double compactFloatingCardGap = spacingNone;
 
   /// Gutter a card reserves on an edge that faces window chrome rather than
-  /// another card — the cluster's perimeter. VS Code `layoutService.ts`
-  /// `getFloatingPanelOuterMargin` resolves `FLOATING_PANEL_MARGIN` at the
-  /// default density and `COMPACT_FLOATING_PANEL_OUTER_MARGIN = 4` at compact,
-  /// so the perimeter is density-invariant. `floatingPanels.css` states the
-  /// rule on `--modern-ui-floating-card-outer-margin`: the cluster perimeter
-  /// is the same in both densities, and only the gap *between* cards differs.
+  /// another card — the cluster's perimeter — at the default density. VS Code
+  /// `layoutService.ts` `getFloatingPanelOuterMargin` resolves
+  /// `FLOATING_PANEL_MARGIN` here, published to CSS as
+  /// `--modern-ui-floating-card-outer-margin` (`spacing.size40`).
   ///
   /// Equal to [floatingCardGap] at the default density. The two are separate
-  /// constants because they measure different quantities and diverge under
-  /// compact, not because they differ today.
+  /// constants because they measure different quantities, which upstream
+  /// resolves through separate functions, not because they differ today.
   static const double floatingCardPerimeter = spacingSize40;
+
+  /// The same gutter at the compact density: closed, so the cluster meets the
+  /// window chrome edge-to-edge. VS Code `layoutService.ts`
+  /// `COMPACT_FLOATING_PANEL_OUTER_MARGIN = 0`; `floatingPanels.css` sets
+  /// `--modern-ui-floating-card-outer-margin` and
+  /// `--modern-ui-floating-card-statusbar-margin` to `spacing.sizeNone`.
+  static const double compactFloatingCardPerimeter = spacingNone;
 
   /// Corner radius of a floating card at the default density. Both
   /// `floatingPanels.css` and `editorBorder.css` round every card at
@@ -555,12 +562,15 @@ class WorkbenchLayoutConstants {
       (lane - 2 * strokeThickness) / 2;
 
   /// The rail's whole allocation for an arbitrary lane — the icon column, the
-  /// lane beside it, and the cluster's perimeter gutter (VS Code
-  /// `ActivitybarPart.minimumWidth`). At the default lane this resolves to
-  /// [activityBarWidth], which stays a literal because upstream states it as
-  /// one.
-  static double railWidthForLane(double lane) =>
-      activityBarRailWidth + lane + floatingCardPerimeter;
+  /// lane beside it, and the cluster's [perimeter] gutter (VS Code
+  /// `ActivitybarPart.floatingHorizontalGutter`, which adds
+  /// `getFloatingPanelOuterMargin` to the lane). At the default lane and
+  /// perimeter this resolves to [activityBarWidth], which stays a literal
+  /// because upstream states it as one.
+  static double railWidthForLane(
+    double lane, {
+    double perimeter = floatingCardPerimeter,
+  }) => activityBarRailWidth + lane + perimeter;
 
   // ==================== BUTTONS ====================
 
