@@ -79,98 +79,182 @@ class _ConnectedTabPainter extends BoxPainter {
     final size = configuration.size;
     if (size == null || size.isEmpty) return;
     final d = _decoration;
-    final leading = offset.dx.abs() < _leadingTolerance;
-    final left = offset.dx;
-    final right = offset.dx + size.width;
-    final top = offset.dy - d.topOutset;
-    final bottom = offset.dy + size.height;
-
-    canvas.drawPath(
-      _fillPath(left, top, right, bottom, leading: leading),
-      Paint()..color = d.fill,
+    _paintCap(
+      canvas,
+      Rect.fromLTRB(
+        offset.dx,
+        offset.dy - d.topOutset,
+        offset.dx + size.width,
+        offset.dy + size.height,
+      ),
+      fill: d.fill,
+      stroke: d.stroke,
+      capRadius: d.capRadius,
+      shoulderRadius: d.shoulderRadius,
+      leading: offset.dx.abs() < _leadingTolerance,
     );
-    canvas.drawPath(
-      _strokePath(left, top, right, bottom, leading: leading),
+  }
+}
+
+/// Paints a connected cap filling its whole canvas, for a tab that owns its
+/// cap rather than taking it from a [TabBar] indicator. The canvas is the
+/// cap's box: the shoulders paint outside it, so the host leaves overflow
+/// unclipped. Unlike [ConnectedTabIndicator], it is told whether it leads the
+/// strip, because a tab's own canvas always starts at zero.
+@immutable
+class ConnectedTabCapPainter extends CustomPainter {
+  final Color fill;
+  final Color stroke;
+  final double capRadius;
+  final double shoulderRadius;
+
+  /// Whether this cap leads the strip and so omits its leading stroke,
+  /// radius and shoulder.
+  final bool leading;
+
+  const ConnectedTabCapPainter({
+    required this.fill,
+    required this.stroke,
+    required this.capRadius,
+    required this.shoulderRadius,
+    required this.leading,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) => _paintCap(
+    canvas,
+    Offset.zero & size,
+    fill: fill,
+    stroke: stroke,
+    capRadius: capRadius,
+    shoulderRadius: shoulderRadius,
+    leading: leading,
+  );
+
+  @override
+  bool shouldRepaint(ConnectedTabCapPainter oldDelegate) =>
+      oldDelegate.fill != fill ||
+      oldDelegate.stroke != stroke ||
+      oldDelegate.capRadius != capRadius ||
+      oldDelegate.shoulderRadius != shoulderRadius ||
+      oldDelegate.leading != leading;
+}
+
+void _paintCap(
+  Canvas canvas,
+  Rect box, {
+  required Color fill,
+  required Color stroke,
+  required double capRadius,
+  required double shoulderRadius,
+  required bool leading,
+}) {
+  canvas
+    ..drawPath(
+      _fillPath(
+        box.left,
+        box.top,
+        box.right,
+        box.bottom,
+        capRadius: capRadius,
+        shoulderRadius: shoulderRadius,
+        leading: leading,
+      ),
+      Paint()..color = fill,
+    )
+    ..drawPath(
+      _strokePath(
+        box.left,
+        box.top,
+        box.right,
+        box.bottom,
+        capRadius: capRadius,
+        shoulderRadius: shoulderRadius,
+        leading: leading,
+      ),
       Paint()
-        ..color = d.stroke
+        ..color = stroke
         ..style = PaintingStyle.stroke
         ..strokeWidth = WorkbenchLayoutConstants.strokeThickness,
     );
-  }
+}
 
-  /// The cap's body plus the two concave fillets below its shoulders, on the
-  /// outline's outer edge.
-  Path _fillPath(
-    double left,
-    double top,
-    double right,
-    double bottom, {
-    required bool leading,
-  }) {
-    final r = _decoration.capRadius;
-    final s = _decoration.shoulderRadius;
-    final path = Path();
-    if (leading) {
-      path
-        ..moveTo(left, bottom)
-        ..lineTo(left, top);
-    } else {
-      path
-        ..moveTo(left - s, bottom)
-        ..arcToPoint(
-          Offset(left, bottom - s),
-          radius: Radius.circular(s),
-          clockwise: false,
-        )
-        ..lineTo(left, top + r)
-        ..arcToPoint(Offset(left + r, top), radius: Radius.circular(r));
-    }
-    return path
-      ..lineTo(right - r, top)
-      ..arcToPoint(Offset(right, top + r), radius: Radius.circular(r))
-      ..lineTo(right, bottom - s)
+/// The cap's body plus the two concave fillets below its shoulders, on the
+/// outline's outer edge.
+Path _fillPath(
+  double left,
+  double top,
+  double right,
+  double bottom, {
+  required double capRadius,
+  required double shoulderRadius,
+  required bool leading,
+}) {
+  final r = capRadius;
+  final s = shoulderRadius;
+  final path = Path();
+  if (leading) {
+    path
+      ..moveTo(left, bottom)
+      ..lineTo(left, top);
+  } else {
+    path
+      ..moveTo(left - s, bottom)
       ..arcToPoint(
-        Offset(right + s, bottom),
+        Offset(left, bottom - s),
         radius: Radius.circular(s),
         clockwise: false,
       )
-      ..close();
+      ..lineTo(left, top + r)
+      ..arcToPoint(Offset(left + r, top), radius: Radius.circular(r));
   }
+  return path
+    ..lineTo(right - r, top)
+    ..arcToPoint(Offset(right, top + r), radius: Radius.circular(r))
+    ..lineTo(right, bottom - s)
+    ..arcToPoint(
+      Offset(right + s, bottom),
+      radius: Radius.circular(s),
+      clockwise: false,
+    )
+    ..close();
+}
 
-  /// The outline, traced on the stroke's centre line so a hairline lands
-  /// inside the fill's outer edge.
-  Path _strokePath(
-    double left,
-    double top,
-    double right,
-    double bottom, {
-    required bool leading,
-  }) {
-    const h = WorkbenchLayoutConstants.strokeThickness / 2;
-    final r = _decoration.capRadius - h;
-    final s = _decoration.shoulderRadius - h;
-    final path = Path();
-    if (leading) {
-      path.moveTo(left, top + h);
-    } else {
-      path
-        ..moveTo(left + h - s, bottom - h)
-        ..arcToPoint(
-          Offset(left + h, bottom - s - h),
-          radius: Radius.circular(s),
-          clockwise: false,
-        )
-        ..lineTo(left + h, top + h + r)
-        ..arcToPoint(Offset(left + h + r, top + h), radius: Radius.circular(r));
-    }
-    return path
-      ..lineTo(right - h - r, top + h)
-      ..arcToPoint(Offset(right - h, top + h + r), radius: Radius.circular(r))
-      ..lineTo(right - h, bottom - s - h)
+/// The outline, traced on the stroke's centre line so a hairline lands
+/// inside the fill's outer edge.
+Path _strokePath(
+  double left,
+  double top,
+  double right,
+  double bottom, {
+  required double capRadius,
+  required double shoulderRadius,
+  required bool leading,
+}) {
+  const h = WorkbenchLayoutConstants.strokeThickness / 2;
+  final r = capRadius - h;
+  final s = shoulderRadius - h;
+  final path = Path();
+  if (leading) {
+    path.moveTo(left, top + h);
+  } else {
+    path
+      ..moveTo(left + h - s, bottom - h)
       ..arcToPoint(
-        Offset(right - h + s, bottom - h),
+        Offset(left + h, bottom - s - h),
         radius: Radius.circular(s),
         clockwise: false,
-      );
+      )
+      ..lineTo(left + h, top + h + r)
+      ..arcToPoint(Offset(left + h + r, top + h), radius: Radius.circular(r));
   }
+  return path
+    ..lineTo(right - h - r, top + h)
+    ..arcToPoint(Offset(right - h, top + h + r), radius: Radius.circular(r))
+    ..lineTo(right - h, bottom - s - h)
+    ..arcToPoint(
+      Offset(right - h + s, bottom - h),
+      radius: Radius.circular(s),
+      clockwise: false,
+    );
 }

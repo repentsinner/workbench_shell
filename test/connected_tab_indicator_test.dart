@@ -11,11 +11,11 @@ void main() {
   const indicator = ConnectedTabIndicator(
     fill: fill,
     stroke: stroke,
-    capRadius: WorkbenchLayoutConstants.connectedPaneTabCapRadius,
-    shoulderRadius: WorkbenchLayoutConstants.connectedPaneTabShoulderRadius,
+    capRadius: WorkbenchLayoutConstants.connectedTabCapRadius,
+    shoulderRadius: WorkbenchLayoutConstants.connectedTabShoulderRadius,
   );
   const tab = Size(80, 32);
-  const shoulder = WorkbenchLayoutConstants.connectedPaneTabShoulderRadius;
+  const shoulder = WorkbenchLayoutConstants.connectedTabShoulderRadius;
 
   void Function(Canvas) paintAt(double left) =>
       (canvas) => indicator
@@ -92,8 +92,8 @@ void main() {
       const ConnectedTabIndicator(
         fill: fill,
         stroke: stroke,
-        capRadius: WorkbenchLayoutConstants.connectedPaneTabCapRadius,
-        shoulderRadius: WorkbenchLayoutConstants.connectedPaneTabShoulderRadius,
+        capRadius: WorkbenchLayoutConstants.connectedTabCapRadius,
+        shoulderRadius: WorkbenchLayoutConstants.connectedTabShoulderRadius,
       ),
     );
     expect(
@@ -102,9 +102,9 @@ void main() {
         const ConnectedTabIndicator(
           fill: stroke,
           stroke: stroke,
-          capRadius: WorkbenchLayoutConstants.connectedPaneTabCapRadius,
+          capRadius: WorkbenchLayoutConstants.connectedTabCapRadius,
           shoulderRadius:
-              WorkbenchLayoutConstants.connectedPaneTabShoulderRadius,
+              WorkbenchLayoutConstants.connectedTabShoulderRadius,
         ),
       ),
     );

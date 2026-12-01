@@ -278,9 +278,9 @@ class _WorkbenchTabbedPanelState extends State<WorkbenchTabbedPanel>
           ? ConnectedTabIndicator(
               fill: theme.panelBackground,
               stroke: theme.modernPanelBorder,
-              capRadius: WorkbenchLayoutConstants.connectedPaneTabCapRadius,
+              capRadius: WorkbenchLayoutConstants.connectedTabCapRadius,
               shoulderRadius:
-                  WorkbenchLayoutConstants.connectedPaneTabShoulderRadius,
+                  WorkbenchLayoutConstants.connectedTabShoulderRadius,
               topOutset: WorkbenchLayoutConstants.strokeThickness,
             )
           : UnderlineTabIndicator(

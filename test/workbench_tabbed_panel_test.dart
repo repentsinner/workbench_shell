@@ -692,11 +692,11 @@ void main() {
       final indicator = bar.indicator! as ConnectedTabIndicator;
       expect(
         indicator.capRadius,
-        WorkbenchLayoutConstants.connectedPaneTabCapRadius,
+        WorkbenchLayoutConstants.connectedTabCapRadius,
       );
       expect(
         indicator.shoulderRadius,
-        WorkbenchLayoutConstants.connectedPaneTabShoulderRadius,
+        WorkbenchLayoutConstants.connectedTabShoulderRadius,
       );
     });
 

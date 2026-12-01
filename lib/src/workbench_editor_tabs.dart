@@ -17,6 +17,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meta/meta.dart';
 
+import 'connected_tab_indicator.dart';
 import 'layout_constants.dart';
 import 'workbench_intents.dart';
 import 'workbench_layout_state.dart';
@@ -580,9 +581,10 @@ class EditorTabsPart extends StatelessWidget {
 /// - **Base:** VS Code's classic multi-tab strip, a
 ///   [WorkbenchLayoutConstants.editorTabHeight] row in
 ///   `editorGroupHeader.tabsBackground` with one `fit`-sized tab per editor.
-/// - **Modern UI:** the pill tabs of VS Code 1.138.0's `tabs.css`, a
-///   transparent [WorkbenchLayoutConstants.modernEditorTabStripHeight] row of
-///   content-sized tabs, each with an inset rounded fill.
+/// - **Modern UI:** the connected tabs of VS Code 1.148.0's
+///   `connectedEditorTabs.css`, a
+///   [WorkbenchLayoutConstants.modernEditorTabStripHeight] band of
+///   content-sized tabs whose active tab opens into the editor below.
 ///
 /// Dragging a tab reorders it (§spec:editor-tab-interaction). The whole strip
 /// is the drop target, so a drop past the last tab lands at the end, as a drop
@@ -920,18 +922,31 @@ class _EditorTabStripState extends State<EditorTabStrip>
 
     /// The tab for [tab], or its drag image. The drag image renders as the
     /// active tab and, like any drag image, takes no pointer.
-    Widget tabFor(WorkbenchEditorTab tab, {bool dragImage = false}) =>
-        _EditorTab(
-          key: dragImage ? null : ValueKey('editor-tab-${tab.id}'),
-          tab: tab,
-          active: dragImage || tab.id == activeId,
-          metrics: metrics,
-          onSelected: () => widget.onSelected(tab.id),
-          onClose: widget.onCloseRequested == null
-              ? null
-              : () => _closeFromButton(tab.id),
-          theme: theme,
-        );
+    final activeIndex = tabs.indexWhere((t) => t.id == activeId);
+    Widget tabFor(WorkbenchEditorTab tab, {bool dragImage = false}) {
+      final index = tabs.indexOf(tab);
+      return _EditorTab(
+        key: dragImage ? null : ValueKey('editor-tab-${tab.id}'),
+        tab: tab,
+        active: dragImage || tab.id == activeId,
+        // The first tab meets the card frame, which owns that edge. A drag
+        // image floats free of the strip, so it keeps both shoulders.
+        leading: !dragImage && index == 0,
+        // `connectedEditorTabs.css` shows `.tab-divider` only between two
+        // inactive tabs, on the later one's leading edge.
+        showsDivider:
+            !dragImage &&
+            index > 0 &&
+            index != activeIndex &&
+            index - 1 != activeIndex,
+        metrics: metrics,
+        onSelected: () => widget.onSelected(tab.id),
+        onClose: widget.onCloseRequested == null
+            ? null
+            : () => _closeFromButton(tab.id),
+        theme: theme,
+      );
+    }
 
     final row = Row(
       key: _rowKey,
@@ -986,10 +1001,25 @@ class _EditorTabStripState extends State<EditorTabStrip>
             children: [
               // Inside the scroll view, so the tabs are the tab bar's
               // direct semantic children.
-              Semantics(
-                role: SemanticsRole.tabBar,
-                container: true,
-                child: row,
+              // Tabs align to the strip's top, leaving the separator's slot
+              // below the row, and the last tab keeps room for its trailing
+              // shoulder (`connectedEditorTabs.css`).
+              Align(
+                alignment: AlignmentDirectional.topStart,
+                child: SizedBox(
+                  height: metrics.rowHeight,
+                  child: Padding(
+                    key: const ValueKey('editor-tab-row-trailing'),
+                    padding: EdgeInsetsDirectional.only(
+                      end: metrics.trailingMargin,
+                    ),
+                    child: Semantics(
+                      role: SemanticsRole.tabBar,
+                      container: true,
+                      child: row,
+                    ),
+                  ),
+                ),
               ),
               _dropBar(metrics),
             ],
@@ -1008,7 +1038,7 @@ class _EditorTabStripState extends State<EditorTabStrip>
           controller: _scroll,
           onMetricsChanged: _checkReveal,
           theme: theme,
-          rounded: metrics.pills,
+          rounded: metrics.connected,
           child: viewport,
         ),
       ),
@@ -1020,12 +1050,18 @@ class _EditorTabStripState extends State<EditorTabStrip>
         height: metrics.stripHeight,
         child: DecoratedBox(
           key: const ValueKey('editor-tab-strip-background'),
-          // Under Modern UI the strip is transparent over the editor card,
-          // with no border (`tabs.css` `.title.tabs { background-color:
-          // transparent }`).
-          decoration: BoxDecoration(
-            color: metrics.pills ? null : theme.editorGroupHeaderTabsBackground,
-          ),
+          // Under Modern UI the strip fills with the connected strip colour
+          // over a separator along its foot, which the active cap covers
+          // where it opens into the editor (`connectedEditorTabs.css`). The
+          // decoration paints behind the tabs, so the cap lands on top.
+          decoration: metrics.connected
+              ? BoxDecoration(
+                  color: theme.connectedTabStripBackground,
+                  border: Border(
+                    bottom: BorderSide(color: theme.modernPanelBorder),
+                  ),
+                )
+              : BoxDecoration(color: theme.editorGroupHeaderTabsBackground),
           child: content,
         ),
       ),
@@ -1041,8 +1077,8 @@ class _EditorTabStripState extends State<EditorTabStrip>
       builder: (context, slot, _) {
         if (slot == null) return const SizedBox.shrink();
         return Positioned(
-          top: metrics.rowInset,
-          bottom: metrics.rowInset,
+          top: 0,
+          height: metrics.rowHeight,
           left: slot.left,
           width: WorkbenchLayoutConstants.editorTabDropIndicatorWidth,
           child: IgnorePointer(
@@ -1370,13 +1406,16 @@ typedef _DropSlot = ({int index, double left});
 /// treatments (§spec:editor-tab-rendering), resolved once per strip build.
 @immutable
 class _EditorTabMetrics {
-  /// Renders the Modern UI pills rather than the base tabs. Pills also show
-  /// every tab's action column, and hovering anywhere on a pill reveals a
-  /// dirty tab's close glyph.
-  final bool pills;
+  /// Renders the Modern UI connected tabs rather than the base tabs.
+  /// Connected tabs reveal a clean inactive tab's action column on hover, and
+  /// hovering anywhere on a dirty tab reveals its close glyph.
+  final bool connected;
 
   /// The strip's height.
   final double stripHeight;
+
+  /// A tab's height, measured from the strip's top.
+  final double rowHeight;
 
   /// Inset from the strip's leading edge to the first tab.
   final double stripInset;
@@ -1389,64 +1428,79 @@ class _EditorTabMetrics {
   /// column supplies the trailing room when it shows.
   final double paddingEnd;
 
-  /// Inset above and below a tab's content row, which the drop bar shares.
-  final double rowInset;
-
-  /// The action column's width, and its margin either side.
+  /// The action column's width, and its margins before and after it.
   final double actionsWidth;
-  final double actionsMargin;
+  final double actionsMarginStart;
+  final double actionsMarginEnd;
+
+  /// Room after the last tab.
+  final double trailingMargin;
 
   const _EditorTabMetrics._({
-    required this.pills,
+    required this.connected,
     required this.stripHeight,
+    required this.rowHeight,
     required this.stripInset,
     required this.paddingStart,
     required this.paddingStartWithIcon,
     required this.paddingEnd,
-    required this.rowInset,
     required this.actionsWidth,
-    required this.actionsMargin,
+    required this.actionsMarginStart,
+    required this.actionsMarginEnd,
+    required this.trailingMargin,
   });
 
   /// `multieditortabscontrol.css`: a full-height row; `.tab { padding-left:
   /// 10px }`, with `.close-action-off` padding the trailing edge only when
   /// no action column shows.
   static const base = _EditorTabMetrics._(
-    pills: false,
+    connected: false,
     stripHeight: WorkbenchLayoutConstants.editorTabHeight,
+    rowHeight: WorkbenchLayoutConstants.editorTabHeight,
     stripInset: 0,
     paddingStart: WorkbenchLayoutConstants.editorTabPaddingStart,
     paddingStartWithIcon: WorkbenchLayoutConstants.editorTabPaddingStart,
     paddingEnd: WorkbenchLayoutConstants.editorTabPaddingEnd,
-    rowInset: 0,
     actionsWidth: WorkbenchLayoutConstants.editorTabActionsWidth,
-    actionsMargin: 0,
+    actionsMarginStart: 0,
+    actionsMarginEnd: 0,
+    trailingMargin: 0,
   );
 
-  /// VS Code 1.138.0's `tabs.css`: the label on the 24px row between the
-  /// transparent bands, and the 24px action column with its 2px margins
-  /// filling the 28px a tab reserves at its trailing edge. Upstream overlays
-  /// the column on that reserved padding; laying it out in the row gives the
-  /// same geometry. `workbench.editor.tabActionReserveSpace` defaults to
-  /// `true`, which keeps the close button on every tab of the active group.
+  /// VS Code 1.148.0's `connectedEditorTabs.css`: a 31px row from the strip's
+  /// top edge, and the 24px action column held
+  /// [WorkbenchLayoutConstants.connectedEditorTabActionsEndMargin] from the
+  /// tab's trailing edge, inside the padding a tab reserves for it. Upstream
+  /// overlays the column on that padding; laying it out in the row gives the
+  /// same geometry.
   static const modern = _EditorTabMetrics._(
-    pills: true,
+    connected: true,
     stripHeight: WorkbenchLayoutConstants.modernEditorTabStripHeight,
-    stripInset: WorkbenchLayoutConstants.modernEditorTabStripInset,
+    rowHeight: WorkbenchLayoutConstants.connectedEditorTabRowHeight,
+    stripInset: 0,
     paddingStart: WorkbenchLayoutConstants.modernEditorTabPadding,
     paddingStartWithIcon: WorkbenchLayoutConstants.modernEditorTabPaddingStart,
     paddingEnd: WorkbenchLayoutConstants.modernEditorTabPadding,
-    rowInset: WorkbenchLayoutConstants.modernEditorTabRowInset,
     actionsWidth: WorkbenchLayoutConstants.modernEditorTabActionsWidth,
-    actionsMargin: WorkbenchLayoutConstants.modernEditorTabActionsMargin,
+    actionsMarginStart: WorkbenchLayoutConstants.modernEditorTabActionsMargin,
+    actionsMarginEnd:
+        WorkbenchLayoutConstants.connectedEditorTabActionsEndMargin,
+    trailingMargin: WorkbenchLayoutConstants.connectedEditorTabTrailingMargin,
   );
 }
 
 /// One tab, per `multieditortabscontrol.css` in the base treatment and
-/// `tabs.css` under Modern UI.
+/// `connectedEditorTabs.css` under Modern UI.
 class _EditorTab extends StatefulWidget {
   final WorkbenchEditorTab tab;
   final bool active;
+
+  /// Whether this tab leads the strip, so an active connected cap omits its
+  /// leading stroke, radius and shoulder.
+  final bool leading;
+
+  /// Whether a connected tab draws the divider on its leading edge.
+  final bool showsDivider;
 
   /// The treatment's sizes and hover rules.
   final _EditorTabMetrics metrics;
@@ -1461,6 +1515,8 @@ class _EditorTab extends StatefulWidget {
     super.key,
     required this.tab,
     required this.active,
+    required this.leading,
+    required this.showsDivider,
     required this.metrics,
     required this.onSelected,
     required this.onClose,
@@ -1487,7 +1543,7 @@ class _EditorTabState extends State<_EditorTab> {
     final active = widget.active;
     final metrics = widget.metrics;
     final Color foreground;
-    if (!metrics.pills) {
+    if (!metrics.connected) {
       foreground = active
           ? theme.tabActiveForeground
           : theme.tabInactiveForeground;
@@ -1496,7 +1552,9 @@ class _EditorTabState extends State<_EditorTab> {
     } else if (_tabHovered) {
       foreground = theme.modernEditorTabHoverForeground;
     } else {
-      foreground = theme.modernEditorTabInactiveForeground;
+      // tabs.css colours a connected tab's inactive label with
+      // tab.inactiveForeground, not the pill's dimmed foreground.
+      foreground = theme.tabInactiveForeground;
     }
     // `.tab-actions` shows for a closable tab and for a dirty one: the
     // unsaved dot is state, so it stays even with no close affordance.
@@ -1507,8 +1565,6 @@ class _EditorTabState extends State<_EditorTab> {
             ? metrics.paddingStart
             : metrics.paddingStartWithIcon,
         end: showsActions ? 0 : metrics.paddingEnd,
-        top: metrics.rowInset,
-        bottom: metrics.rowInset,
       ),
       child: Row(
         // `.tab-label { flex: 1 }` pushes the actions to the trailing edge of a
@@ -1552,7 +1608,9 @@ class _EditorTabState extends State<_EditorTab> {
         onExit: (_) => setState(() => _tabHovered = false),
         child: GestureDetector(
           onTap: widget.onSelected,
-          child: metrics.pills ? _buildPill(content) : _buildBase(content),
+          child: metrics.connected
+              ? _buildConnected(content)
+              : _buildBase(content),
         ),
       ),
     );
@@ -1576,39 +1634,66 @@ class _EditorTabState extends State<_EditorTab> {
     );
   }
 
-  /// The pill tab: content-sized (`.sizing-fit { width: auto; min-width: 0
-  /// }`) over its `.tab-fill`, a 24px rounded fill inset from the tab's edges.
-  /// The active pill fills, a hovered one takes the hover fill, and an
-  /// inactive one stays clear (`modernEditorTab.inactiveBackground` registers
-  /// as transparent).
-  Widget _buildPill(Widget content) {
+  /// The connected tab: content-sized (`.sizing-fit { width: auto; min-width:
+  /// 0 }`). The active tab paints a cap one stroke above and below its box,
+  /// so it covers the strip separator and joins the editor body. A hovered
+  /// inactive tab paints a rounded fill inset from its sides; at rest it paints
+  /// nothing, because its fill takes the strip colour.
+  Widget _buildConnected(Widget content) {
     final theme = widget.theme;
-    final Color? fill;
-    if (widget.active) {
-      fill = _tabHovered
-          ? theme.modernEditorTabActiveHoverBackground
-          : theme.modernEditorTabActiveBackground;
-    } else {
-      fill = _tabHovered ? theme.modernEditorTabHoverBackground : null;
-    }
+    const stroke = WorkbenchLayoutConstants.strokeThickness;
     return Stack(
+      // The cap's shoulders and its top and bottom strokes reach past the tab.
+      clipBehavior: Clip.none,
       children: [
-        Positioned.fill(
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: WorkbenchLayoutConstants.modernEditorTabFillInset,
-              vertical: widget.metrics.rowInset,
+        if (widget.active)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: -stroke,
+            bottom: -stroke,
+            child: CustomPaint(
+              key: const ValueKey('editor-tab-connected-cap'),
+              painter: ConnectedTabCapPainter(
+                fill: theme.editorBackground,
+                stroke: theme.modernPanelBorder,
+                capRadius: WorkbenchLayoutConstants.connectedTabCapRadius,
+                shoulderRadius:
+                    WorkbenchLayoutConstants.connectedTabShoulderRadius,
+                leading: widget.leading,
+              ),
             ),
-            child: DecoratedBox(
-              key: const ValueKey('editor-tab-pill-fill'),
-              decoration: BoxDecoration(
-                color: fill,
-                borderRadius: WorkbenchLayoutConstants.controlsRadius,
+          )
+        else if (_tabHovered)
+          Positioned.fill(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: WorkbenchLayoutConstants.modernEditorTabFillInset,
+              ),
+              child: DecoratedBox(
+                key: const ValueKey('editor-tab-hover-fill'),
+                decoration: BoxDecoration(
+                  color: theme.connectedEditorTabHoverBackground,
+                  borderRadius: WorkbenchLayoutConstants.controlsRadius,
+                ),
               ),
             ),
           ),
-        ),
         content,
+        if (widget.showsDivider)
+          PositionedDirectional(
+            start: 0,
+            top:
+                (widget.metrics.rowHeight -
+                    WorkbenchLayoutConstants.paneTabDividerHeight) /
+                2,
+            width: stroke,
+            height: WorkbenchLayoutConstants.paneTabDividerHeight,
+            child: ColoredBox(
+              key: const ValueKey('editor-tab-divider'),
+              color: theme.tabDivider,
+            ),
+          ),
       ],
     );
   }
@@ -1617,21 +1702,34 @@ class _EditorTabState extends State<_EditorTab> {
   ///
   /// A hidden column (base `.tab-actions`, opacity 0) takes no pointer, so a
   /// tap there activates the tab. Under Modern UI, `tabs.css` swaps a dirty
-  /// tab's dot for the close glyph on `.tab.dirty:hover`.
+  /// tab's dot for the close glyph on `.tab.dirty:hover`, and the 20px close
+  /// target takes `toolbar.hoverBackground` while the pointer is over it.
   Widget _buildActions(Color foreground) {
     final tab = widget.tab;
     final onClose = widget.onClose;
     final metrics = widget.metrics;
-    final visible =
-        widget.active || _tabHovered || tab.isDirty || metrics.pills;
-    final revealsClose = metrics.pills ? _tabHovered : _actionHovered;
+    final visible = widget.active || _tabHovered || tab.isDirty;
+    final revealsClose = metrics.connected ? _tabHovered : _actionHovered;
     final showsDot = tab.isDirty && (onClose == null || !revealsClose);
-    final glyph = Icon(
+    Widget glyph = Icon(
       showsDot ? Symbols.fiber_manual_record : Symbols.close_rounded,
       fill: showsDot ? 1 : 0,
       size: WorkbenchLayoutConstants.iconMd,
       color: foreground,
     );
+    if (metrics.connected && onClose != null && _actionHovered) {
+      glyph = DecoratedBox(
+        key: const ValueKey('editor-tab-close-hover'),
+        decoration: BoxDecoration(
+          color: widget.theme.toolbarHoverBackground,
+          borderRadius: WorkbenchLayoutConstants.controlsRadius,
+        ),
+        child: SizedBox.square(
+          dimension: WorkbenchLayoutConstants.spacingSize200,
+          child: Center(child: glyph),
+        ),
+      );
+    }
     final column = Opacity(
       key: const ValueKey('editor-tab-actions'),
       opacity: visible ? 1 : 0,
@@ -1660,7 +1758,10 @@ class _EditorTabState extends State<_EditorTab> {
       ),
     );
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: metrics.actionsMargin),
+      padding: EdgeInsetsDirectional.only(
+        start: metrics.actionsMarginStart,
+        end: metrics.actionsMarginEnd,
+      ),
       child: column,
     );
   }

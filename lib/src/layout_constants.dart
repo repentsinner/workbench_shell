@@ -216,20 +216,20 @@ class WorkbenchLayoutConstants {
   /// var(--vscode-spacing-size160)` on a text item (§spec:modern-ui-surfaces).
   static const double connectedPaneTabPadding = spacingSize160;
 
-  /// Convex top-corner radius of a connected pane tab's cap.
-  /// `connectedPaneTabs.css` sets `--modern-ui-connected-tab-cap-radius` to
-  /// `cornerRadius.medium` plus one stroke, so the outline's inner edge
-  /// curves at the medium tier.
-  static const double connectedPaneTabCapRadius =
+  /// Convex top-corner radius of a connected tab's cap, in the panel and the
+  /// editor alike. `connectedPaneTabs.css` and `connectedEditorTabs.css` both
+  /// set `--modern-ui-connected-tab-cap-radius` to `cornerRadius.medium` plus
+  /// one stroke, so the outline's inner edge curves at the medium tier.
+  static const double connectedTabCapRadius =
       cornerRadiusMedium + strokeThickness;
 
   /// Radius of the concave shoulders where a connected cap flares into the
-  /// strip separator. `connectedPaneTabs.css` sets
+  /// strip separator. Both connected stylesheets set
   /// `--modern-ui-connected-tab-shoulder-radius` to `cornerRadius.medium`
-  /// plus one stroke. It is a separate quantity from
-  /// [connectedPaneTabCapRadius]: the two share a value for pane tabs and
-  /// differ for editor tabs.
-  static const double connectedPaneTabShoulderRadius =
+  /// plus one stroke. It is a separate quantity from [connectedTabCapRadius]
+  /// that happens to share its value: upstream's wrapped editor rows shrink
+  /// the cap and keep the shoulder.
+  static const double connectedTabShoulderRadius =
       cornerRadiusMedium + strokeThickness;
 
   /// Height of the divider between two adjacent inactive pane tabs.
@@ -279,20 +279,55 @@ class WorkbenchLayoutConstants {
   /// `WorkbenchLayoutDensity`.
   static const double modernEditorTabHeight = spacingSize240;
 
-  /// Transparent band above and below that row. `tabs.css` gives each tab
-  /// `border-block: var(--vscode-spacing-size40) solid transparent`, so the
-  /// tab's hit target spans the whole strip while its fill stays 24px.
+  /// Band above and below that row, from which the connected row is
+  /// measured. `tabs.css` gives each pill tab `border-block:
+  /// var(--vscode-spacing-size40) solid transparent`.
   static const double modernEditorTabRowInset = spacingSize40;
 
-  /// The Modern UI strip's height: the 24px row with its bands, which
-  /// [`editorTabsControl.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/editor/editorTabsControl.ts)
-  /// records as `EDITOR_TAB_HEIGHT.modernUI = 32`.
+  /// The Modern UI strip's height: the connected tab row plus the one-stroke
+  /// slot its separator takes,
+  /// [`connectedEditorTabs.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/connectedEditorTabs.css)
+  /// `.tabs-container { padding-bottom: strokeThickness }`. It equals
+  /// `editorTabsControl.ts`'s `EDITOR_TAB_HEIGHT.modernUI = 32`.
   static const double modernEditorTabStripHeight =
       modernEditorTabHeight + 2 * modernEditorTabRowInset;
 
-  /// Inset from the strip's leading edge to the first tab.
-  /// `tabs.css` `.tabs-and-actions-container { padding: spacing.size20 0 0
-  /// spacing.size20 }`, whose top padding the non-wrapping strip drops.
+  /// Height of a connected editor tab, which every tab fills from the strip's
+  /// top. `connectedEditorTabs.css` sets the single-row
+  /// `--modern-ui-connected-tab-row-height` to the 24px tab height plus two
+  /// spacing.size40 bands less one stroke, leaving the separator's slot below.
+  static const double connectedEditorTabRowHeight =
+      modernEditorTabStripHeight - strokeThickness;
+
+  /// Inset from a connected tab's trailing edge to its 20px close target.
+  /// `connectedEditorTabs.css` `--modern-ui-connected-tab-action-inset`:
+  /// the row height, plus the stroke the active fill rises by, plus one
+  /// stroke, less the target, halved.
+  static const double connectedEditorTabActionInset =
+      (connectedEditorTabRowHeight + 2 * strokeThickness - spacingSize200) / 2;
+
+  /// Margin between a connected tab's action column and its trailing edge.
+  /// `connectedEditorTabs.css` positions `.tab-actions` at `right:
+  /// calc(action-inset - spacing.size20)`, so the 20px target, centred in
+  /// the 24px column, lands [connectedEditorTabActionInset] from the edge.
+  static const double connectedEditorTabActionsEndMargin =
+      connectedEditorTabActionInset - spacingSize20;
+
+  /// Room the last connected editor tab keeps after itself for its trailing
+  /// shoulder, whether or not it is active. `connectedEditorTabs.css`
+  /// `.tab.connected-tab-last { margin-inline: 0 calc(shoulder-radius +
+  /// strokeThickness) }`.
+  static const double connectedEditorTabTrailingMargin =
+      connectedTabShoulderRadius + strokeThickness;
+
+  /// Inset from the strip's leading edge to the first tab under the pill
+  /// style. `tabs.css` `.tabs-and-actions-container { padding: spacing.size20
+  /// 0 0 spacing.size20 }`. The connected style zeroes it, and the shell
+  /// renders no pills.
+  @Deprecated(
+    'The connected editor tab style starts its first tab at the strip edge; '
+    'this pill inset is no longer read.',
+  )
   static const double modernEditorTabStripInset = spacingSize20;
 
   /// Horizontal inset from a tab's edges to its rounded fill, which leaves a

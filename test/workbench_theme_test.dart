@@ -2093,6 +2093,20 @@ void main() {
       );
     });
 
+    test('a hovered editor tab mixes 6% foreground into the strip', () {
+      // connectedEditorTabs.css: color-mix(in srgb, var(--vscode-foreground)
+      // 6%, strip).
+      final theme = parse(
+        'vs-dark',
+        '"foreground": "#FFFFFF", '
+            '"editorGroupHeader.connectedTabsBackground": "#000000"',
+      );
+      expect(
+        theme.connectedEditorTabHoverBackground,
+        Color.lerp(const Color(0xFF000000), const Color(0xFFFFFFFF), 0.06),
+      );
+    });
+
     test('a hand-built theme derives the tokens it omits', () {
       final base = parse('vs-dark', '');
       expect(
@@ -2109,6 +2123,7 @@ void main() {
         base.copyWith(connectedTabStripBackground: red),
         base.copyWith(modernPanelBorder: red),
         base.copyWith(tabDivider: red),
+        base.copyWith(connectedEditorTabHoverBackground: red),
       ]) {
         expect(changed, isNot(base));
         expect(changed.hashCode, isNot(base.hashCode));
