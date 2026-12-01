@@ -210,6 +210,34 @@ class WorkbenchLayoutConstants {
   /// `.action-item:not(.icon) { padding: 0 var(--vscode-spacing-size100) }`.
   static const double panelTabPadding = spacingSize100;
 
+  /// Horizontal padding inside a panel tab under the connected tab style.
+  /// [`connectedPaneTabs.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/connectedPaneTabs.css)
+  /// overrides [panelTabPadding] with `padding-inline:
+  /// var(--vscode-spacing-size160)` on a text item (§spec:modern-ui-surfaces).
+  static const double connectedPaneTabPadding = spacingSize160;
+
+  /// Convex top-corner radius of a connected pane tab's cap.
+  /// `connectedPaneTabs.css` sets `--modern-ui-connected-tab-cap-radius` to
+  /// `cornerRadius.medium` plus one stroke, so the outline's inner edge
+  /// curves at the medium tier.
+  static const double connectedPaneTabCapRadius =
+      cornerRadiusMedium + strokeThickness;
+
+  /// Radius of the concave shoulders where a connected cap flares into the
+  /// strip separator. `connectedPaneTabs.css` sets
+  /// `--modern-ui-connected-tab-shoulder-radius` to `cornerRadius.medium`
+  /// plus one stroke. It is a separate quantity from
+  /// [connectedPaneTabCapRadius]: the two share a value for pane tabs and
+  /// differ for editor tabs.
+  static const double connectedPaneTabShoulderRadius =
+      cornerRadiusMedium + strokeThickness;
+
+  /// Height of the divider between two adjacent inactive pane tabs.
+  /// `connectedPaneTabs.css` sizes `.tab-divider` to `height:
+  /// var(--vscode-spacing-size160)`, one stroke wide and centred on the item's
+  /// leading edge.
+  static const double paneTabDividerHeight = spacingSize160;
+
   /// Corner radius of the count badge beside a panel tab label. VS Code
   /// `paneCompositePart.css` rounds the composite bar's `.badge-content` at
   /// `border-radius: 10px`, off the corner-radius ladder

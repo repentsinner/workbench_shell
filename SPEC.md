@@ -3861,18 +3861,43 @@ height it lives in `statusbarPart.ts` rather than
 stylesheets does not see it; §spec:layout-constants-canon pins it
 instead.
 
-**A panel tab marks itself with a pill, not an underline.** Base VS
-Code draws the active composite's `active-item-indicator` as a bar
-along one edge; `tabs.css` re-anchors it to the item's middle, gives it
-`spacing.size240` of height and the controls-tier radius, and insets it
-`spacing.size20` from each end, so the active tab reads as a filled
-rounded target behind its label. The item itself takes
-`spacing.size320` of height and `spacing.size100` of horizontal
-padding.
+**The active panel tab connects to the panel body.** Base VS Code
+draws the active composite's `active-item-indicator` as a bar along
+one edge. Under the treatment, VS Code 1.148.0 defaults
+`workbench.experimental.modernUIEditorTabStyle` to `connected`, and
+[`connectedPaneTabs.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/connectedPaneTabs.css)
+restyles the panel strip to match the editor's. The strip fills with
+`editorGroupHeader.connectedTabsBackground` and draws a one-stroke
+separator along its bottom edge in `modernPanel.border`. That key
+registers as `surface.border`, so the stylesheet's further `panel.border`
+fallback never applies. The active tab becomes a cap in `panel.background`
+that spans the item's full height. Its top corners round at
+`cornerRadius.medium` plus one stroke, and two concave shoulders of the
+same radius flare it into the separator, so the tab reads as the top of
+the panel rather than a control laid over it. The cap rises one stroke
+so its top outline lands on the card's own perimeter.
 
-The composite-bar half of that module applies here. Its editor-tab
-half applies to the editor tab strip, which renders pills under the
-treatment (§spec:editor-tabs).
+The rest of the strip follows from that shape:
+
+- The strip's leading padding is zero, so the first cap meets the card
+  frame. That cap drops its leading stroke, its top-leading radius and
+  its leading shoulder, because the frame owns that edge.
+- A text tab takes `spacing.size160` of inline padding in place of
+  `tabs.css`'s `spacing.size100`, in a `spacing.size320` band.
+- A rule one stroke wide and `spacing.size160` tall, in `tab.divider`
+  falling back to `tab.border`, sits on the leading edge of an inactive
+  tab that follows another inactive tab. No rule touches the active tab.
+- A hovered inactive tab keeps `tabs.css`'s pill: `spacing.size240`
+  tall on the item's middle, inset `spacing.size20` from each end, at
+  the controls-tier radius. `connectedPaneTabs.css` restyles only the
+  checked item.
+
+The package renders only the connected style. Upstream's `pill` value
+remains a user setting, but stable's default is what the canon tracks.
+Exposing a choice would add a public option for a variant no default
+configuration renders. The shell's side bar heading carries no
+composite bar, because the activity bar sits beside it, so the
+connected strip applies to the panel alone.
 
 **A tab label is not a part title.** `fontRamp.css` raises the pane
 header and the part title to `fontSize.label1` semiBold, and `tabs.css`

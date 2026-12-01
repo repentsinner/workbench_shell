@@ -1,6 +1,7 @@
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'connected_tab_indicator.dart';
 import 'layout_constants.dart';
 import 'theming/hover_style.dart';
 import 'workbench_panel.dart';
@@ -74,6 +75,16 @@ EdgeInsets _indicatorPadding(double stripHeight) {
     vertical: spare < 0 ? 0 : spare,
   );
 }
+
+/// Keys the painted band behind the panel's connected tab strip
+/// (§spec:modern-ui-surfaces).
+@visibleForTesting
+const Key connectedTabStripKey = ValueKey('workbench-connected-tab-strip');
+
+/// Keys the rule between two adjacent inactive panel tabs
+/// (§spec:modern-ui-surfaces).
+@visibleForTesting
+const Key panelTabDividerKey = ValueKey('workbench-panel-tab-divider');
 
 /// Space [TabBar] reserves under each tab for the base treatment's underline;
 /// the framework's own default, kept so that layout is unchanged.
@@ -235,135 +246,131 @@ class _WorkbenchTabbedPanelState extends State<WorkbenchTabbedPanel>
     );
     final stripInset = WorkbenchSurfaceTreatment.panelTitleInsetFor(modernUI);
     final stripHeight = WorkbenchSurfaceTreatment.partTitleHeightFor(modernUI);
+    final Widget tabBar = TabBar(
+      controller: _tabController,
+      isScrollable: true,
+      tabAlignment: TabAlignment.start,
+      // Each tab pads its own label, so the box the hover fill insets from is
+      // the whole tab, as the indicator's is.
+      labelPadding: EdgeInsets.zero,
+      // TabBar reserves `indicatorWeight` under every tab for an underline.
+      // The connected cap spans the whole band instead, so reserving it would
+      // lift the label off the band's middle.
+      indicatorWeight: modernUI ? 0 : _underlineIndicatorWeight,
+      labelColor: theme.tabBarLabelColor,
+      unselectedLabelColor: theme.tabBarUnselectedLabelColor,
+      labelStyle: tabLabel.copyWith(color: theme.tabBarLabelColor),
+      unselectedLabelStyle: tabLabel.copyWith(
+        color: theme.tabBarUnselectedLabelColor,
+      ),
+      dividerColor: theme.tabBarDividerColor,
+      // Suppress Material's hover/focus/pressed overlay box; the
+      // §spec:tab-strip-canon canon is a label-colour transition with no
+      // background overlay.
+      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+      // The treatment opens the active tab into the panel as a connected cap:
+      // `connectedPaneTabs.css` pins the checked item's indicator to all four
+      // edges of the item and fills it with `panel.background`
+      // (§spec:modern-ui-surfaces). Base VS Code keeps the underline. Both take
+      // the tab's own box, so the two branches differ only in what they paint.
+      indicatorSize: TabBarIndicatorSize.tab,
+      indicator: modernUI
+          ? ConnectedTabIndicator(
+              fill: theme.panelBackground,
+              stroke: theme.modernPanelBorder,
+              capRadius: WorkbenchLayoutConstants.connectedPaneTabCapRadius,
+              shoulderRadius:
+                  WorkbenchLayoutConstants.connectedPaneTabShoulderRadius,
+              topOutset: WorkbenchLayoutConstants.strokeThickness,
+            )
+          : UnderlineTabIndicator(
+              borderSide: BorderSide(color: theme.tabBarIndicatorColor),
+            ),
+      tabs: [
+        for (var i = 0; i < widget.tabs.length; i++)
+          Tab(
+            child: _HoverableTabLabel(
+              controller: _tabController,
+              tabIndex: i,
+              activeColor: modernUI
+                  ? theme.panelTabActiveForeground
+                  : theme.tabBarLabelColor,
+              inactiveColor: theme.tabBarUnselectedLabelColor,
+              // Hover tints inactive labels toward the active-tab text colour
+              // (the panelTitle.activeForeground accent), not the selection
+              // underline. The selection underline is a "this is the active
+              // tab" signal, while hover is "if you click this tab will become
+              // active" — visually closer to the active text colour.
+              inactiveHoverColor: modernUI
+                  ? theme.panelTabHoverForeground
+                  : theme.tabBarLabelColor,
+              inactiveHoverBackground: modernUI
+                  ? theme.panelTabHoverBackground
+                  : null,
+              hoverInset: modernUI
+                  ? _indicatorPadding(stripHeight)
+                  : EdgeInsets.zero,
+              horizontalPadding: modernUI
+                  ? WorkbenchLayoutConstants.connectedPaneTabPadding
+                  : WorkbenchLayoutConstants.panelTabPadding,
+              dividerColor: modernUI ? theme.tabDivider : null,
+              child: _buildTabLabel(context, theme, widget.tabs[i]),
+            ),
+          ),
+      ],
+    );
+
+    final Widget closeButton = IconButton(
+      icon: const Icon(
+        Symbols.close_rounded,
+        size: WorkbenchLayoutConstants.iconMd,
+      ),
+      color: theme.descriptionForeground,
+      // Hover paints from the shell's own token, not from the host's icon
+      // button theme (§spec:hover-canon).
+      style: toolbarHoverStyle(theme, foreground: theme.descriptionForeground),
+      tooltip: widget.closeButtonTooltip,
+      onPressed: widget.onTogglePanel,
+      padding: const EdgeInsets.all(WorkbenchLayoutConstants.spacingSize40),
+      constraints: const BoxConstraints(
+        minWidth: WorkbenchLayoutConstants.iconXl,
+        minHeight: WorkbenchLayoutConstants.iconXl,
+      ),
+    );
+
+    // Single `.part > .title` container — 32px under the treatment, 35px
+    // without it; the Row flex-centres its children vertically, and the
+    // strip's own inset is the container's padding — one widget, matching the
+    // side bar heading (§spec:modern-ui-surfaces).
+    Widget strip = Container(
+      height: stripHeight,
+      padding: stripInset,
+      child: Row(
+        children: [
+          Expanded(child: tabBar),
+          closeButton,
+        ],
+      ),
+    );
+    if (modernUI) {
+      // The connected strip paints its own band and the separator the
+      // shoulders meet, beneath every tab; the active cap then covers the
+      // separator where it opens into the panel.
+      strip = CustomPaint(
+        key: connectedTabStripKey,
+        painter: _ConnectedStripPainter(
+          background: theme.connectedTabStripBackground,
+          separator: theme.modernPanelBorder,
+        ),
+        child: strip,
+      );
+    }
+
     return ColoredBox(
       color: theme.panelBackground,
       child: Column(
         children: [
-          Container(
-            // Single `.part > .title` container — 32px under the treatment,
-            // 35px without it; the Row flex-centres its children vertically,
-            // and the strip's own inset is the container's padding — one
-            // widget, matching the side bar heading
-            // (§spec:modern-ui-surfaces).
-            height: stripHeight,
-            padding: stripInset,
-            child: Row(
-              children: [
-                Expanded(
-                  child: TabBar(
-                    controller: _tabController,
-                    isScrollable: true,
-                    tabAlignment: TabAlignment.start,
-                    // Each tab pads its own label, so the box the hover fill
-                    // insets from is the whole tab, as the indicator's is.
-                    labelPadding: EdgeInsets.zero,
-                    // TabBar reserves `indicatorWeight` under every tab for
-                    // an underline. The pill spans the whole band instead,
-                    // so reserving it would lift the label and the hover
-                    // fill off the pill's middle.
-                    indicatorWeight: modernUI ? 0 : _underlineIndicatorWeight,
-                    labelColor: theme.tabBarLabelColor,
-                    unselectedLabelColor: theme.tabBarUnselectedLabelColor,
-                    labelStyle: tabLabel.copyWith(
-                      color: theme.tabBarLabelColor,
-                    ),
-                    unselectedLabelStyle: tabLabel.copyWith(
-                      color: theme.tabBarUnselectedLabelColor,
-                    ),
-                    dividerColor: theme.tabBarDividerColor,
-                    // Suppress Material's hover/focus/pressed overlay box;
-                    // the §spec:tab-strip-canon canon is a label-colour transition with no
-                    // background overlay.
-                    overlayColor: const WidgetStatePropertyAll(
-                      Colors.transparent,
-                    ),
-                    // The treatment marks the active tab with a filled
-                    // rounded target rather than a rule along one edge:
-                    // `tabs.css` re-anchors the composite bar's
-                    // `active-item-indicator` to the item's middle, sizes it
-                    // to spacing.size240 and rounds it at the controls tier
-                    // (§spec:modern-ui-surfaces). Base VS Code keeps the
-                    // underline.
-                    // The pill spans the tab, where the underline spans the
-                    // label; both take the tab's own box here so the two
-                    // branches differ only in what they paint.
-                    indicatorSize: TabBarIndicatorSize.tab,
-                    indicatorPadding: modernUI
-                        ? _indicatorPadding(stripHeight)
-                        : EdgeInsets.zero,
-                    indicator: modernUI
-                        ? BoxDecoration(
-                            color: theme.panelTabActiveBackground,
-                            borderRadius:
-                                WorkbenchLayoutConstants.controlsRadius,
-                          )
-                        : UnderlineTabIndicator(
-                            borderSide: BorderSide(
-                              color: theme.tabBarIndicatorColor,
-                            ),
-                          ),
-                    tabs: [
-                      for (var i = 0; i < widget.tabs.length; i++)
-                        Tab(
-                          child: _HoverableTabLabel(
-                            controller: _tabController,
-                            tabIndex: i,
-                            activeColor: modernUI
-                                ? theme.panelTabActiveForeground
-                                : theme.tabBarLabelColor,
-                            inactiveColor: theme.tabBarUnselectedLabelColor,
-                            // Hover tints inactive labels toward the
-                            // active-tab text colour (the
-                            // panelTitle.activeForeground accent),
-                            // not the selection underline. The selection
-                            // underline is a "this is the active tab"
-                            // signal, while hover is "if you click this
-                            // tab will become active" — visually closer
-                            // to the active text colour.
-                            inactiveHoverColor: modernUI
-                                ? theme.panelTabHoverForeground
-                                : theme.tabBarLabelColor,
-                            inactiveHoverBackground: modernUI
-                                ? theme.panelTabHoverBackground
-                                : null,
-                            hoverInset: modernUI
-                                ? _indicatorPadding(stripHeight)
-                                : EdgeInsets.zero,
-                            child: _buildTabLabel(
-                              context,
-                              theme,
-                              widget.tabs[i],
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(
-                    Symbols.close_rounded,
-                    size: WorkbenchLayoutConstants.iconMd,
-                  ),
-                  color: theme.descriptionForeground,
-                  // Hover paints from the shell's own token, not from
-                  // the host's icon button theme (§spec:hover-canon).
-                  style: toolbarHoverStyle(
-                    theme,
-                    foreground: theme.descriptionForeground,
-                  ),
-                  tooltip: widget.closeButtonTooltip,
-                  onPressed: widget.onTogglePanel,
-                  padding: const EdgeInsets.all(
-                    WorkbenchLayoutConstants.spacingSize40,
-                  ),
-                  constraints: const BoxConstraints(
-                    minWidth: WorkbenchLayoutConstants.iconXl,
-                    minHeight: WorkbenchLayoutConstants.iconXl,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          strip,
           Expanded(
             child: TabBarView(
               controller: _tabController,
@@ -475,6 +482,15 @@ class _HoverableTabLabel extends StatefulWidget {
   /// Insets the hover fill to the indicator's shape, so a hovered tab and an
   /// active one mark the same box.
   final EdgeInsets hoverInset;
+
+  /// Inline padding around the label. The connected style widens it
+  /// (§spec:modern-ui-surfaces).
+  final double horizontalPadding;
+
+  /// Colour of the rule on this tab's leading edge, drawn only while neither
+  /// this tab nor the one before it is active, as `connectedPaneTabs.css`
+  /// shows `.tab-divider`. Null off the treatment, which draws none.
+  final Color? dividerColor;
   final Widget child;
 
   const _HoverableTabLabel({
@@ -485,6 +501,8 @@ class _HoverableTabLabel extends StatefulWidget {
     required this.inactiveHoverColor,
     required this.inactiveHoverBackground,
     required this.hoverInset,
+    required this.horizontalPadding,
+    required this.dividerColor,
     required this.child,
   });
 
@@ -542,6 +560,13 @@ class _HoverableTabLabelState extends State<_HoverableTabLabel> {
     // layout, so hovering moves no label (`tabs.css` changes only the
     // indicator's colour on `:hover`).
     final fill = widget.inactiveHoverBackground;
+    final active = widget.controller.index;
+    final divider = widget.dividerColor;
+    final showDivider =
+        divider != null &&
+        widget.tabIndex > 0 &&
+        active != widget.tabIndex &&
+        active != widget.tabIndex - 1;
     return MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
@@ -563,14 +588,56 @@ class _HoverableTabLabelState extends State<_HoverableTabLabel> {
                 ),
               ),
             Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: WorkbenchLayoutConstants.panelTabPadding,
+              padding: EdgeInsets.symmetric(
+                horizontal: widget.horizontalPadding,
               ),
               child: label,
             ),
+            if (showDivider)
+              Positioned(
+                key: panelTabDividerKey,
+                left: 0,
+                width: WorkbenchLayoutConstants.strokeThickness,
+                height: WorkbenchLayoutConstants.paneTabDividerHeight,
+                child: ColoredBox(color: divider),
+              ),
           ],
         ),
       ),
     );
   }
+}
+
+/// The connected strip's own band and the separator along its bottom edge.
+/// `connectedPaneTabs.css` paints both on `.title.has-composite-bar`: the
+/// strip colour as a background image and the separator as a one-stroke inset
+/// shadow, so tabs paint over both (§spec:modern-ui-surfaces).
+class _ConnectedStripPainter extends CustomPainter {
+  const _ConnectedStripPainter({
+    required this.background,
+    required this.separator,
+  });
+
+  final Color background;
+  final Color separator;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..drawRect(Offset.zero & size, Paint()..color = background)
+      ..drawRect(
+        Rect.fromLTWH(
+          0,
+          size.height - WorkbenchLayoutConstants.strokeThickness,
+          size.width,
+          WorkbenchLayoutConstants.strokeThickness,
+        ),
+        Paint()..color = separator,
+      );
+  }
+
+  @override
+  bool shouldRepaint(_ConnectedStripPainter oldDelegate) =>
+      oldDelegate.background != background ||
+      oldDelegate.separator != separator;
 }

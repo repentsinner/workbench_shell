@@ -2025,4 +2025,95 @@ void main() {
       }
     });
   });
+
+  group('WorkbenchTheme connected tab tokens (§spec:modern-ui-surfaces)', () {
+    WorkbenchTheme parse(String type, String colors) =>
+        WorkbenchTheme.fromVscodeColorMap(
+          loader.parse('{"name": "X", "type": "$type", "colors": {$colors}}'),
+        );
+
+    test('the strip reads editorGroupHeader.connectedTabsBackground', () {
+      final theme = parse(
+        'vs-dark',
+        '"editor.background": "#101010", '
+            '"editorGroupHeader.tabsBackground": "#202020", '
+            '"editorGroupHeader.connectedTabsBackground": "#2B2B2B"',
+      );
+      expect(theme.connectedTabStripBackground, const Color(0xFF2B2B2B));
+    });
+
+    test('the strip falls back to editorGroupHeader.tabsBackground', () {
+      // theme.ts registers connectedTabsBackground as tabsBackground.
+      final theme = parse(
+        'vs-dark',
+        '"editorGroupHeader.tabsBackground": "#202020"',
+      );
+      expect(theme.connectedTabStripBackground, const Color(0xFF202020));
+    });
+
+    test('a translucent strip colour is made opaque over the editor', () {
+      // connectedEditorTabs.ts: stripColor.makeOpaque(editor.background).
+      final theme = parse(
+        'vs-dark',
+        '"editor.background": "#000000", '
+            '"editorGroupHeader.connectedTabsBackground": "#FFFFFF80"',
+      );
+      expect(
+        theme.connectedTabStripBackground,
+        Color.alphaBlend(const Color(0x80FFFFFF), const Color(0xFF000000)),
+      );
+    });
+
+    test('the cap strokes in modernPanel.border, then surface.border', () {
+      // theme.ts registers modernPanel.border as surface.border, so
+      // connectedPaneTabs.css never reaches its panel.border fallback.
+      expect(
+        parse(
+          'vs-dark',
+          '"modernPanel.border": "#505050", "panel.border": "#2B2B2B"',
+        ).modernPanelBorder,
+        const Color(0xFF505050),
+      );
+      final plain = parse('vs-dark', '"panel.border": "#2B2B2B"');
+      expect(plain.modernPanelBorder, plain.surfaceBorder);
+    });
+
+    test('tab.divider falls back to tab.border', () {
+      // theme.ts: registerColor('tab.divider', TAB_BORDER, ...).
+      expect(
+        parse(
+          'vs',
+          '"tab.divider": "#CECECE", "tab.border": "#F3F3F3"',
+        ).tabDivider,
+        const Color(0xFFCECECE),
+      );
+      expect(
+        parse('vs', '"tab.border": "#E5E5E5"').tabDivider,
+        const Color(0xFFE5E5E5),
+      );
+    });
+
+    test('a hand-built theme derives the tokens it omits', () {
+      final base = parse('vs-dark', '');
+      expect(
+        base.connectedTabStripBackground,
+        base.editorGroupHeaderTabsBackground,
+      );
+      expect(base.tabDivider, base.tabBorder);
+    });
+
+    test('copyWith, lerp and equality carry the tokens', () {
+      final base = parse('vs-dark', '');
+      const red = Color(0xFFFF0000);
+      for (final changed in [
+        base.copyWith(connectedTabStripBackground: red),
+        base.copyWith(modernPanelBorder: red),
+        base.copyWith(tabDivider: red),
+      ]) {
+        expect(changed, isNot(base));
+        expect(changed.hashCode, isNot(base.hashCode));
+        expect(base.lerp(changed, 1), changed);
+      }
+    });
+  });
 }

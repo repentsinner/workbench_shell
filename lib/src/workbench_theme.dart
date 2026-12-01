@@ -157,6 +157,26 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
   /// Divider on each editor tab's trailing edge — VS Code `tab.border`.
   final Color tabBorder;
 
+  /// Rule between two adjacent inactive connected tabs — VS Code
+  /// `tab.divider`, registered as `tab.border` (§spec:modern-ui-surfaces).
+  /// Optional on the constructor, falling back to [tabBorder].
+  final Color tabDivider;
+
+  /// Fill behind a connected tab strip, under every tab but the active one —
+  /// VS Code `editorGroupHeader.connectedTabsBackground`, registered as
+  /// `editorGroupHeader.tabsBackground` and made opaque over
+  /// `editor.background` (`connectedEditorTabs.ts`). The panel's strip and
+  /// the editor's read the same colour (§spec:modern-ui-surfaces). Optional on
+  /// the constructor, falling back to [editorGroupHeaderTabsBackground].
+  final Color connectedTabStripBackground;
+
+  /// Outline of an active connected tab, its shoulders and the strip
+  /// separator — VS Code `modernPanel.border`, registered as
+  /// `surface.border` (§spec:modern-ui-surfaces). The registry default means
+  /// `connectedPaneTabs.css`'s further `panel.border` fallback never
+  /// applies. Optional on the constructor, falling back to [surfaceBorder].
+  final Color modernPanelBorder;
+
   /// 1px rule across the top of the active editor tab — VS Code
   /// `tab.activeBorderTop`. Null when the theme omits the key, which the
   /// registry leaves unset outside high contrast; the tab then draws no rule.
@@ -760,7 +780,15 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? statusBarItemHoverBackground,
     Color? textLinkActiveForeground,
     Color? inputOptionHoverBackground,
-  }) : inputOptionActiveForeground = inputOptionActiveForeground ?? foreground,
+    Color? tabDivider,
+    Color? connectedTabStripBackground,
+    Color? modernPanelBorder,
+  }) : tabDivider = tabDivider ?? tabBorder,
+       connectedTabStripBackground =
+           connectedTabStripBackground ?? editorGroupHeaderTabsBackground,
+       modernPanelBorder =
+           modernPanelBorder ?? surfaceBorder,
+       inputOptionActiveForeground = inputOptionActiveForeground ?? foreground,
        toolbarHoverBackground = toolbarHoverBackground ?? listHoverBackground,
        statusBarItemHoverBackground =
            statusBarItemHoverBackground ??
@@ -842,6 +870,14 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     // VS Code registry: Color.fromHex('#808080').transparent(0.35) →
     // 0x59808080 — same for dark and light.
     final Color panelBorder = map['panel.border'] ?? const Color(0x59808080);
+    final tabBorder = map.resolve(
+      'tab.border',
+      dl(const Color(0xFF252526), const Color(0xFFF3F3F3)),
+    );
+    final editorGroupHeaderTabsBackground = map.resolve(
+      'editorGroupHeader.tabsBackground',
+      dl(const Color(0xFF252526), const Color(0xFFF3F3F3)),
+    );
     // VS Code editorGroup.border: #444444 dark / #E7E7E7 light, falling back to
     // contrastBorder in high-contrast themes (which this map omits → the
     // base-type default stands).
@@ -1103,10 +1139,18 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
         dl(const Color(0x1FFFFFFF), const Color(0x1F000000)),
       ),
       // Editor tab strip (§spec:editor-tab-rendering), from theme.ts.
-      editorGroupHeaderTabsBackground: map.resolve(
-        'editorGroupHeader.tabsBackground',
-        dl(const Color(0xFF252526), const Color(0xFFF3F3F3)),
+      editorGroupHeaderTabsBackground: editorGroupHeaderTabsBackground,
+      // Connected tabs (§spec:modern-ui-surfaces). connectedEditorTabs.ts
+      // flattens the strip colour over editor.background, so a translucent
+      // theme value still hides the card behind it.
+      connectedTabStripBackground: Color.alphaBlend(
+        map.resolve(
+          'editorGroupHeader.connectedTabsBackground',
+          editorGroupHeaderTabsBackground,
+        ),
+        editorBg,
       ),
+      modernPanelBorder: map.resolve('modernPanel.border', surfaceBorder),
       // VS Code: tab.activeBackground inherits from editor.background.
       tabActiveBackground: map.resolve('tab.activeBackground', editorBg),
       tabInactiveBackground: map.resolve(
@@ -1119,10 +1163,8 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
         'tab.inactiveForeground',
         tabActiveFg.withValues(alpha: dl(0.5, 0.7)),
       ),
-      tabBorder: map.resolve(
-        'tab.border',
-        dl(const Color(0xFF252526), const Color(0xFFF3F3F3)),
-      ),
+      tabBorder: tabBorder,
+      tabDivider: map.resolve('tab.divider', tabBorder),
       // Null by the registry outside high contrast, so a theme that omits
       // either key draws no rule on the active tab.
       tabActiveBorderTop: map['tab.activeBorderTop'],
@@ -1506,6 +1548,9 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? tabActiveForeground,
     Color? tabInactiveForeground,
     Color? tabBorder,
+    Color? tabDivider,
+    Color? connectedTabStripBackground,
+    Color? modernPanelBorder,
     Color? tabActiveBorderTop,
     Color? tabActiveBorder,
     Color? tabDragAndDropBorder,
@@ -1680,6 +1725,10 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       tabInactiveForeground:
           tabInactiveForeground ?? this.tabInactiveForeground,
       tabBorder: tabBorder ?? this.tabBorder,
+      tabDivider: tabDivider ?? this.tabDivider,
+      connectedTabStripBackground:
+          connectedTabStripBackground ?? this.connectedTabStripBackground,
+      modernPanelBorder: modernPanelBorder ?? this.modernPanelBorder,
       tabActiveBorderTop: tabActiveBorderTop ?? this.tabActiveBorderTop,
       tabActiveBorder: tabActiveBorder ?? this.tabActiveBorder,
       tabDragAndDropBorder: tabDragAndDropBorder ?? this.tabDragAndDropBorder,
@@ -1954,6 +2003,15 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
         other.tabInactiveForeground,
       ),
       tabBorder: c(tabBorder, other.tabBorder),
+      tabDivider: c(tabDivider, other.tabDivider),
+      connectedTabStripBackground: c(
+        connectedTabStripBackground,
+        other.connectedTabStripBackground,
+      ),
+      modernPanelBorder: c(
+        modernPanelBorder,
+        other.modernPanelBorder,
+      ),
       tabActiveBorderTop: cn(tabActiveBorderTop, other.tabActiveBorderTop),
       tabActiveBorder: cn(tabActiveBorder, other.tabActiveBorder),
       tabDragAndDropBorder: c(tabDragAndDropBorder, other.tabDragAndDropBorder),
@@ -2272,6 +2330,9 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
           tabActiveForeground == other.tabActiveForeground &&
           tabInactiveForeground == other.tabInactiveForeground &&
           tabBorder == other.tabBorder &&
+          tabDivider == other.tabDivider &&
+          connectedTabStripBackground == other.connectedTabStripBackground &&
+          modernPanelBorder == other.modernPanelBorder &&
           tabActiveBorderTop == other.tabActiveBorderTop &&
           tabActiveBorder == other.tabActiveBorder &&
           tabDragAndDropBorder == other.tabDragAndDropBorder &&
@@ -2440,6 +2501,9 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     tabActiveForeground,
     tabInactiveForeground,
     tabBorder,
+    tabDivider,
+    connectedTabStripBackground,
+    modernPanelBorder,
     tabActiveBorderTop,
     tabActiveBorder,
     tabDragAndDropBorder,
