@@ -231,7 +231,10 @@ class _WorkbenchSashState extends State<WorkbenchSash> {
 
   void _onUpdate(DragUpdateDetails d) {
     final offset = _axisPos(d.globalPosition) - _startPointer;
-    final next = (_startValue + widget.growSign * offset).clamp(
+    // Whole pixels, rounded before the clamp as `splitview.ts` does: a part
+    // edge between physical pixels antialiases, and a seam drawn along it
+    // bleeds through whatever covers it.
+    final next = (_startValue + widget.growSign * offset).roundToDouble().clamp(
       _startMin,
       _startMax,
     );
