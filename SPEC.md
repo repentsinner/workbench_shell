@@ -3224,7 +3224,6 @@ at the same surface.
 | Notification severity | `error` / `warning` / `info` | [`notificationsViewer.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsViewer.ts) — `toSeverityIcon` |
 | Notification dismiss | `close` | [`notificationsActions.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsActions.ts) — `notifications-clear` |
 | Notification Clear All | `clear-all` | same file — `notifications-clear-all` |
-| Notification summary caret | `chevron-down` / `chevron-up` | same file — the expand and collapse icons |
 | Status bar problems item | `error` / `warning` / `info` | [`markers.contribution.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/markers/browser/markers.contribution.ts) — `$(error)`, `$(warning)`, `$(info)` |
 
 The view pane info tooltip has no upstream peer and takes the nearest
@@ -3899,6 +3898,17 @@ and makes a stale row visible on inspection.
 | `panelDefaultHeightRatio` | 1/3 | [`layout.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/layout.ts) — `PANEL_SIZE.defaultValue = … mainContainerDimension.height / 3` for a bottom panel | 1.148.0 |
 | `editorMinHeight` | 70 | [`editor.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/editor.ts) — `DEFAULT_EDITOR_MIN_DIMENSIONS = new Dimension(220, 70)` | 1.148.0 |
 | `notificationCardWidth` | 450 | [`notificationsToasts.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/notifications/notificationsToasts.ts) — `private static readonly MAX_WIDTH = 450` | 1.138.0 |
+| `notificationToastsMaxVisible` | 3 | [`notificationsToasts.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsToasts.ts) — `MAX_NOTIFICATIONS = 3`, also the `SPAM_PROTECTION` limit | 1.148.0 |
+| `notificationToastsSpamInterval` | 800 ms | same file — `SPAM_PROTECTION.interval = 800` | 1.148.0 |
+| `notificationToastsStackHeightRatio` | 0.618 | same file — `layoutContainer`, `Math.round(heightToGive * 0.618)` | 1.148.0 |
+| `notificationToastsHorizontalPadding` | 8 | same file — `computeMaxDimensions`, `availableWidth -= (2 * 8)` | 1.148.0 |
+| `notificationToastsVerticalPadding` | 12 | same file — `computeMaxDimensions`, `availableHeight -= (2 * 12)` | 1.148.0 |
+| `notificationToastTimeoutInfo` / `Warning` / `Error` | 10 / 12 / 15 s | same file — `PURGE_TIMEOUT` | 1.148.0 |
+| `notificationToastAnimationDuration` | 300 ms | [`notificationsToasts.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/media/notificationsToasts.css) — `transition: transform 300ms ease-out, opacity 300ms ease-out` | 1.148.0 |
+| `notificationToastInset` | 7 | same file — the container's `right: 3px` and `bottom: 25px; /* 22px status bar height + 3px */` plus the toast's `margin: 4px` | 1.148.0 |
+| `notificationToastGap` | 8 | same file — two adjacent `margin: 4px` | 1.148.0 |
+| `modernNotificationToastInset` | 8 | [`notificationsDialogs.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/notificationsDialogs.css) — `spacing-size80` from the right and `spacing-size360` (a 28px status bar plus 8px) from the bottom, less the 4px margin the toast adds back | 1.148.0 |
+| `modernNotificationToastGap` | 4 | same file — `margin-bottom: spacing-sizeNone` on every toast but the last | 1.148.0 |
 | `iconNotificationSeverity` | 18 | [`notificationsList.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/media/notificationsList.css) — `.notification-list-item-icon { font-size: 18px }`, the one codicon the workbench draws above the 16px default | 1.148.0 |
 
 **Constants without a VS Code peer.** Some
@@ -4609,17 +4619,29 @@ for good once it times out.
 - When a notification is added and neither the center nor Do Not
   Disturb suppresses it, a toast appears bottom-right above the status
   bar, sliding up and fading in over 300 ms.
-- At most three toasts are visible, newest on top. The stack takes at
-  most 0.618 of the available height. At most three toasts are added
-  per 800 ms; later arrivals in that window go to the center only.
+- At most three toasts are visible, newest on top. The first toast may
+  take the whole available height, and a stack of two or more at most
+  0.618 of it. A toast that does not fit stays off screen and returns
+  when a newer toast leaves. At most three toasts are added per 800 ms;
+  later arrivals in that window go to the center only.
+- A toast is at most 450 px wide and keeps 8 px clear of each side of
+  the window. The available height is the window less the status bar
+  and 12 px at each end.
 - A toast times out after 10 s for info, 12 s for warning and 15 s for
   error. When the timer fires, the toast stays if it is sticky, hovered
-  or focused, or if the window is unfocused; it re-arms and checks
-  again later.
+  or focused, and the timer re-arms. When the timer fires while the
+  window is unfocused, the toast waits for focus to return and the
+  timer then re-arms.
 - A toast that times out leaves the screen and stays in the center.
   Closing a toast from its close button removes the notification.
 - Opening the center removes every toast, and no toast appears while
-  the center is open.
+  the center is open. Closing the center brings no toast back.
+- A toast sits 7 px from the right edge and 7 px above the status bar,
+  8 px from its neighbour
+  ([`notificationsToasts.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/media/notificationsToasts.css)).
+  Under Modern UI it sits 8 px from the right and above the status bar,
+  4 px from its neighbour
+  ([`notificationsDialogs.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/notificationsDialogs.css)).
 
 ### Center §spec:notification-center-panel
 
@@ -4709,8 +4731,9 @@ the accessibility-mode "accept primary action" command.
 
 - `show(severity, message)` adds an entry to the center and, unless
   suppressed, a toast on top of the stack within one frame.
-- A fourth simultaneous toast pushes the oldest toast off screen; that
-  notification stays in the center.
+- A fourth notification arriving within 800 ms of the first three goes
+  to the center without a toast. One arriving after that window pushes
+  the oldest toast off screen; that notification stays in the center.
 - An info toast left alone in a focused window disappears after 10 s,
   and the bell shows a dot until the center is opened.
 - Clicking the bell opens the center, clears every toast and resets the

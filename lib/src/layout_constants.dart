@@ -739,24 +739,95 @@ class WorkbenchLayoutConstants {
   /// on one row; matches VS Code's observable toast layout.
   static const double notificationCardWidth = 450.0;
 
-  /// Gap between the notification stack and the workbench edge (bottom
-  /// and right). Takes the ramp's 16px step so the stack sits on the same
-  /// grid as sidebar content.
+  /// Gap between the notification stack and the workbench edge.
+  @Deprecated(
+    'Toasts sit notificationToastInset (or modernNotificationToastInset) '
+    'from the edge. Unused by the host.',
+  )
   static const double notificationStackInset = spacingSize160;
 
-  /// Vertical gap between cards in the stack. Tighter than
-  /// [notificationStackInset] so the cards read as one group rather than
-  /// as separate overlays.
+  /// Vertical gap between cards in the stack.
+  @Deprecated(
+    'Toasts sit notificationToastGap (or modernNotificationToastGap) apart. '
+    'Unused by the host.',
+  )
   static const double notificationStackGap = spacingSize80;
 
-  /// 5 — visible card budget. When more cards exist, the oldest
-  /// non-persistent ones collapse into a "+N more" summary card
-  /// occupying the top slot (SPEC §spec:notification-center).
+  /// Visible card budget of the toast-stack API.
+  @Deprecated('Use notificationToastsMaxVisible. Unused by the host.')
   static const int notificationMaxVisible = 5;
 
-  /// Auto-dismiss duration for info/success cards (SPEC §spec:notification-center
-  /// "Dismissal policy by severity").
+  /// Auto-dismiss duration of the toast-stack API.
+  @Deprecated(
+    'Toasts time out per severity: notificationToastTimeoutInfo, '
+    'notificationToastTimeoutWarning, notificationToastTimeoutError. '
+    'Unused by the host.',
+  )
   static const Duration notificationAutoDismissDuration = Duration(seconds: 6);
+
+  /// 3 — the most toasts on screen at once, and the most that may arrive in
+  /// one [notificationToastsSpamInterval]. VS Code `notificationsToasts.ts`
+  /// `MAX_NOTIFICATIONS = 3`.
+  static const int notificationToastsMaxVisible = 3;
+
+  /// 800ms — the window [notificationToastsMaxVisible] arrivals may toast in;
+  /// later arrivals go to the center only. VS Code `notificationsToasts.ts`
+  /// `SPAM_PROTECTION.interval = 800`.
+  static const Duration notificationToastsSpamInterval = Duration(
+    milliseconds: 800,
+  );
+
+  /// 0.618 — the share of the available height a stack of two or more
+  /// toasts may take; a single toast may take all of it. VS Code
+  /// `notificationsToasts.ts` `layoutContainer`.
+  static const double notificationToastsStackHeightRatio = 0.618;
+
+  /// 8px — the horizontal room a toast leaves each side of the window when
+  /// it narrows below [notificationCardWidth]. VS Code
+  /// `notificationsToasts.ts` `computeMaxDimensions`, `2 * 8`.
+  static const double notificationToastsHorizontalPadding = spacingSize80;
+
+  /// 12px — the vertical room taken off each end of the height toasts may
+  /// fill. VS Code `notificationsToasts.ts` `computeMaxDimensions`, `2 * 12`.
+  static const double notificationToastsVerticalPadding = spacingSize120;
+
+  /// Info toast timeout. VS Code `notificationsToasts.ts` `PURGE_TIMEOUT`.
+  static const Duration notificationToastTimeoutInfo = Duration(seconds: 10);
+
+  /// Warning toast timeout. VS Code `notificationsToasts.ts` `PURGE_TIMEOUT`.
+  static const Duration notificationToastTimeoutWarning = Duration(
+    seconds: 12,
+  );
+
+  /// Error toast timeout. VS Code `notificationsToasts.ts` `PURGE_TIMEOUT`.
+  static const Duration notificationToastTimeoutError = Duration(seconds: 15);
+
+  /// 300ms — a toast slides up and fades in over this, ease-out. VS Code
+  /// `notificationsToasts.css` `transition: transform 300ms ease-out,
+  /// opacity 300ms ease-out`.
+  static const Duration notificationToastAnimationDuration = Duration(
+    milliseconds: 300,
+  );
+
+  /// 7px — a toast's distance from the right edge and above the status bar.
+  /// VS Code `notificationsToasts.css` places the container 3px in
+  /// (`bottom: 25px; /* 22px status bar height + 3px */`) and gives each
+  /// toast a 4px margin.
+  static const double notificationToastInset = 7.0;
+
+  /// 8px — [notificationToastInset] under Modern UI. VS Code
+  /// `notificationsDialogs.css` aligns toasts with the center at
+  /// `spacing-size80` from the right and `spacing-size360` (a 28px status
+  /// bar plus 8px) from the bottom.
+  static const double modernNotificationToastInset = spacingSize80;
+
+  /// 8px — the gap between stacked toasts: two 4px toast margins. VS Code
+  /// `notificationsToasts.css` `.notification-toast { margin: 4px }`.
+  static const double notificationToastGap = spacingSize80;
+
+  /// 4px — [notificationToastGap] under Modern UI, which drops the bottom
+  /// margin of every toast but the last. VS Code `notificationsDialogs.css`.
+  static const double modernNotificationToastGap = spacingSize40;
 
   /// 4px — progress bar track height inside a notification card.
   static const double notificationProgressBarHeight = 4.0;
