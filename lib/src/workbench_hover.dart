@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'frosted_glass.dart';
 import 'layout_constants.dart';
 import 'workbench_surface_treatment.dart';
 import 'workbench_theme.dart';
@@ -76,6 +77,7 @@ class WorkbenchHover extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.workbenchTheme;
     final modernUI = WorkbenchSurfaceTreatment.of(context);
+    final frosted = WorkbenchSurfaceTreatment.frostedGlassOf(context);
     return RawTooltip(
       semanticsTooltip: message,
       hoverDelay: WorkbenchLayoutConstants.hoverDelayFor(defaultTargetPlatform),
@@ -91,6 +93,7 @@ class WorkbenchHover extends StatelessWidget {
           message: message,
           theme: theme,
           modernUI: modernUI,
+          frosted: frosted,
         ),
       ),
       child: child,
@@ -144,11 +147,15 @@ class WorkbenchHoverBox extends StatelessWidget {
   final WorkbenchTheme theme;
   final bool modernUI;
 
+  /// Whether the hover draws as frosted glass (§spec:frosted-glass).
+  final bool frosted;
+
   const WorkbenchHoverBox({
     super.key,
     required this.message,
     required this.theme,
     required this.modernUI,
+    this.frosted = false,
   });
 
   /// The hover's corner radius under the treatment. `roundedCorners.css`
@@ -160,16 +167,22 @@ class WorkbenchHoverBox extends StatelessWidget {
           Radius.circular(WorkbenchLayoutConstants.hoverRadius),
         );
 
-  /// The hover's fill, hairline, radius and shadow.
-  static BoxDecoration decorationFor(WorkbenchTheme theme, bool modernUI) =>
-      BoxDecoration(
-        color: theme.editorHoverBackground,
-        // Border.all's default width is the 1px `strokeThickness` the
-        // hover's outline takes.
-        border: Border.all(color: theme.editorHoverBorder),
-        borderRadius: radiusFor(modernUI),
-        boxShadow: const [WorkbenchLayoutConstants.overlayShadow],
-      );
+  /// The hover's fill, hairline, radius and shadow. A [frosted] hover takes
+  /// the glass fill and leaves its shadow to a box outside the blur's clip.
+  static BoxDecoration decorationFor(
+    WorkbenchTheme theme,
+    bool modernUI, {
+    bool frosted = false,
+  }) => BoxDecoration(
+    color: frosted
+        ? FrostedGlass.glassFill(theme.editorHoverBackground)
+        : theme.editorHoverBackground,
+    // Border.all's default width is the 1px `strokeThickness` the hover's
+    // outline takes.
+    border: Border.all(color: theme.editorHoverBorder),
+    borderRadius: radiusFor(modernUI),
+    boxShadow: frosted ? null : const [WorkbenchLayoutConstants.overlayShadow],
+  );
 
   /// The hover's text: the compact 12px size on the workbench line height.
   static TextStyle textStyleFor(WorkbenchTheme theme) =>
@@ -181,19 +194,34 @@ class WorkbenchHoverBox extends StatelessWidget {
             WorkbenchLayoutConstants.hoverFontSize,
       );
 
+  Widget get _box => DecoratedBox(
+    decoration: decorationFor(theme, modernUI, frosted: frosted),
+    child: Padding(
+      padding: WorkbenchLayoutConstants.hoverPadding,
+      child: Text(message, style: textStyleFor(theme)),
+    ),
+  );
+
+  /// [surface] over the blurred workbench. The shadow sits on a box outside
+  /// the blur's clip, which would otherwise cut it off.
+  Widget _frosted(Widget surface) {
+    final radius = radiusFor(modernUI);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: const [WorkbenchLayoutConstants.overlayShadow],
+      ),
+      child: FrostedGlass(borderRadius: radius, child: surface),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ConstrainedBox(
       constraints: const BoxConstraints(
         maxWidth: WorkbenchLayoutConstants.hoverMaxWidth,
       ),
-      child: DecoratedBox(
-        decoration: decorationFor(theme, modernUI),
-        child: Padding(
-          padding: WorkbenchLayoutConstants.hoverPadding,
-          child: Text(message, style: textStyleFor(theme)),
-        ),
-      ),
+      child: frosted ? _frosted(_box) : _box,
     );
   }
 }

@@ -822,4 +822,20 @@ class WorkbenchLayoutConstants {
     color: Color(0x24000000),
     blurRadius: 12.0,
   );
+
+  // ==================== FROSTED GLASS (§spec:frosted-glass) ====================
+
+  /// Share of a frosted surface's own fill that stays opaque. Upstream mixes
+  /// the fill with `transparent` at `--modern-ui-glass-opacity`, which
+  /// `frostedGlass.contribution.ts` sets from
+  /// `workbench.modernUIFrostedGlassOpacity`, default
+  /// [`layoutService.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/services/layout/browser/layoutService.ts)
+  /// `ModernUIFrostedGlassOpacity.Default = 80`.
+  static const double frostedGlassOpacity = 0.8;
+
+  /// Standard deviation of the blur behind a frosted surface.
+  /// [`frostedGlass.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/frostedGlass.css)
+  /// `backdrop-filter: blur(12px)`; a CSS blur length is the Gaussian's
+  /// standard deviation, which is what Flutter's sigma takes.
+  static const double frostedGlassBlurSigma = 12.0;
 }

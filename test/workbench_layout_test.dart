@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench_shell/src/frosted_glass.dart';
 import 'package:workbench_shell/src/workbench_hover.dart';
 import 'package:workbench_shell/src/workbench_sash.dart';
+import 'package:workbench_shell/src/workbench_surface_treatment.dart';
 import 'package:workbench_shell/workbench_shell.dart';
 
 import 'test_theme.dart';
@@ -77,6 +79,8 @@ Widget _buildApp({
   ValueChanged<WorkbenchLayoutDensity>? onLayoutDensityChanged,
   bool initialModernUI = true,
   bool? modernUI,
+  bool frostedGlass = true,
+  bool reduceTransparency = false,
   ValueChanged<bool>? onModernUIChanged,
   WorkbenchTheme? theme,
 }) {
@@ -89,6 +93,8 @@ Widget _buildApp({
       bottomPanel: const Center(child: Text('Panel')),
       statusBar: statusBar ?? const SizedBox(height: 22, child: Text('Status')),
       showBottomPanel: showBottomPanel,
+      frostedGlass: frostedGlass,
+      reduceTransparency: reduceTransparency,
       initialSidebarWidth: initialSidebarWidth,
       initialPanelHeight: initialPanelHeight,
       panelDefaultHeightRatio:
@@ -2372,7 +2378,9 @@ void main() {
       await tester.pumpAndSettle();
 
       final panel = popupPanelOf(tester, 'Extra Action');
-      expect(panel.color, const Color(0xFF1F1F1F));
+      // Frosted glass is on by default (§spec:frosted-glass), so the panel
+      // fills menu.background at the glass opacity.
+      expect(panel.color, FrostedGlass.glassFill(const Color(0xFF1F1F1F)));
       expect(
         (panel.shape! as OutlinedBorder).side.color,
         const Color(0xFF454545),
@@ -2563,6 +2571,31 @@ void main() {
         ),
       );
       expect(hover.position, WorkbenchHoverPosition.left);
+    });
+  });
+
+  group('frosted glass inputs (§spec:frosted-glass)', () {
+    testWidgets('default to frosted glass on, transparency unreduced', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_buildApp());
+      final treatment = tester.widget<WorkbenchSurfaceTreatment>(
+        find.byType(WorkbenchSurfaceTreatment).first,
+      );
+      expect(treatment.frostedGlass, isTrue);
+      expect(treatment.reduceTransparency, isFalse);
+      expect(treatment.highContrast, isFalse);
+    });
+
+    testWidgets('reach the surface treatment', (tester) async {
+      await tester.pumpWidget(
+        _buildApp(frostedGlass: false, reduceTransparency: true),
+      );
+      final treatment = tester.widget<WorkbenchSurfaceTreatment>(
+        find.byType(WorkbenchSurfaceTreatment).first,
+      );
+      expect(treatment.frostedGlass, isFalse);
+      expect(treatment.reduceTransparency, isTrue);
     });
   });
 

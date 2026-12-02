@@ -32,10 +32,31 @@ class WorkbenchSurfaceTreatment extends InheritedWidget {
   /// is off, as upstream's density is.
   final WorkbenchLayoutDensity density;
 
+  /// Whether the treatment draws menus, hovers and notifications as frosted
+  /// glass (§spec:frosted-glass). Mirrors upstream's
+  /// `workbench.modernUIFrostedGlass`, which defaults on. Inert while
+  /// [modernUI] is off.
+  final bool frostedGlass;
+
+  /// Whether the host reports that the OS asks for reduced transparency.
+  /// Flutter exposes no such signal, so the host supplies it; upstream reads
+  /// `prefers-reduced-transparency` and `workbench.reduceTransparency`. True
+  /// turns frosted glass off.
+  final bool reduceTransparency;
+
+  /// Whether the active theme is a high contrast theme. Upstream draws solid
+  /// surfaces under `hc-black` and `hc-light`. The package does not yet type
+  /// a theme as high contrast (§spec:high-contrast), so the layout publishes
+  /// false; this is the hook that work sets.
+  final bool highContrast;
+
   const WorkbenchSurfaceTreatment({
     super.key,
     required this.modernUI,
     this.density = WorkbenchLayoutDensity.standard,
+    this.frostedGlass = true,
+    this.reduceTransparency = false,
+    this.highContrast = false,
     required super.child,
   });
 
@@ -45,6 +66,22 @@ class WorkbenchSurfaceTreatment extends InheritedWidget {
           .dependOnInheritedWidgetOfExactType<WorkbenchSurfaceTreatment>()
           ?.modernUI ??
       true;
+
+  /// Whether menus, hovers and notifications draw as frosted glass at
+  /// [context]: the treatment and its frosted glass on, outside high contrast
+  /// and without reduced transparency, as upstream's
+  /// `FrostedGlassContribution.update` requires. A part built outside a
+  /// `WorkbenchLayout` reads it on, as the treatment and the setting both
+  /// default on (§spec:frosted-glass).
+  static bool frostedGlassOf(BuildContext context) {
+    final treatment = context
+        .dependOnInheritedWidgetOfExactType<WorkbenchSurfaceTreatment>();
+    if (treatment == null) return true;
+    return treatment.modernUI &&
+        treatment.frostedGlass &&
+        !treatment.reduceTransparency &&
+        !treatment.highContrast;
+  }
 
   /// The density in force at [context]. A part built outside a
   /// `WorkbenchLayout` reads [WorkbenchLayoutDensity.standard], upstream's
@@ -243,5 +280,9 @@ class WorkbenchSurfaceTreatment extends InheritedWidget {
 
   @override
   bool updateShouldNotify(WorkbenchSurfaceTreatment oldWidget) =>
-      oldWidget.modernUI != modernUI || oldWidget.density != density;
+      oldWidget.modernUI != modernUI ||
+      oldWidget.density != density ||
+      oldWidget.frostedGlass != frostedGlass ||
+      oldWidget.reduceTransparency != reduceTransparency ||
+      oldWidget.highContrast != highContrast;
 }

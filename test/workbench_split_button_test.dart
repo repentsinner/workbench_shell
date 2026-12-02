@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench_shell/src/frosted_glass.dart';
 import 'package:workbench_shell/workbench_shell.dart';
 
 import 'test_theme.dart';
@@ -275,7 +276,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // The same popup surface the View menu paints — not a second style.
-      expect(popupPanelOf(tester, 'Commit').color, splitTheme.menuBackground);
+      // Frosted glass is on by default (§spec:frosted-glass), so the panel
+      // fills menu.background at the glass opacity.
+      expect(
+        popupPanelOf(tester, 'Commit').color,
+        FrostedGlass.glassFill(splitTheme.menuBackground),
+      );
       expect(
         tester.getSize(find.widgetWithText(MenuItemButton, 'Commit')).height,
         WorkbenchLayoutConstants.menuRowHeight,

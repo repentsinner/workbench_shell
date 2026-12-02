@@ -3823,12 +3823,22 @@ the host loaded.
   blur of the workbench behind them
   ([`frostedGlass.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/frostedGlass.css),
   [`layoutService.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/services/layout/browser/layoutService.ts)).
-- Upstream enables the effect by default with Modern UI. It turns it off
-  in high contrast (§spec:high-contrast) and when the OS asks for
-  reduced transparency. The shell turns it off in high contrast and when
-  the host reports reduced transparency, because Flutter exposes no
-  such signal. The host can also turn
-  it off through the surface treatment.
+- Each surface keeps its own border and radius. The glass replaces
+  only the fill: the fill at 80% opacity, with the blur clipped to the
+  surface's shape. The hover keeps its `shadow-lg` shadow outside the
+  blur's clip.
+- Upstream enables the effect by default with Modern UI
+  (`workbench.modernUIFrostedGlass`). It turns it off in high contrast
+  (§spec:high-contrast) and when the OS or `workbench.reduceTransparency`
+  asks for reduced transparency. `WorkbenchLayout.frostedGlass`
+  mirrors the setting and defaults to true. Flutter exposes no
+  reduced-transparency signal, so the host reports it through
+  `WorkbenchLayout.reduceTransparency`, and true draws every surface
+  solid. The surface treatment carries a high-contrast flag that turns
+  the effect off. The layout publishes it false until a theme can be
+  typed as high contrast (§spec:high-contrast).
+- A part built outside a `WorkbenchLayout` reads the effect on, as it
+  reads the treatment on.
 
 **Why the shell owns these**: each is drawn by shell widgets from
 theme keys the shell already resolves. A host cannot restyle the
@@ -3930,6 +3940,8 @@ and makes a stale row visible on inspection.
 | `hoverMaxWidth` | 700 | `hover.css` — `.workbench-hover { max-width: 700px }` | 1.148.0 |
 | `hoverWindowEdgeMargin` | 2 | [`hoverWidget.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/platform/hover/browser/hoverWidget.ts) — `Constants.HoverWindowEdgeMargin = 2` | 1.148.0 |
 | `overlayShadow` | 0 0 12px, 14% black | [`style.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/media/style.css) — `--vscode-shadow-lg: 0 0 12px rgba(0, 0, 0, 0.14)`, which `hover.css` applies | 1.148.0 |
+| `frostedGlassOpacity` | 0.8 | [`layoutService.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/services/layout/browser/layoutService.ts) — `ModernUIFrostedGlassOpacity.Default = 80`, the default of `workbench.modernUIFrostedGlassOpacity` that `frostedGlass.contribution.ts` writes to `--modern-ui-glass-opacity` | 1.148.0 |
+| `frostedGlassBlurSigma` | 12 | [`frostedGlass.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/frostedGlass.css) — `backdrop-filter: blur(12px)`; a CSS blur length is the Gaussian standard deviation Flutter's sigma takes | 1.148.0 |
 | `iconNotificationSeverity` | 18 | [`notificationsList.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/media/notificationsList.css) — `.notification-list-item-icon { font-size: 18px }`, the one codicon the workbench draws above the 16px default | 1.148.0 |
 
 **Constants without a VS Code peer.** Some
