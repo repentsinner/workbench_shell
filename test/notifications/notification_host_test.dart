@@ -1,5 +1,8 @@
 // Widget tests for the NotificationHost overlay (SPEC §spec:notification-center).
 
+// The deprecated severities stay covered until they are removed.
+// ignore_for_file: deprecated_member_use_from_same_package
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -129,7 +132,7 @@ void main() {
       expect(find.text('Clear All'), findsOneWidget);
     });
 
-    testWidgets('renders newest at the bottom of the stack', (tester) async {
+    testWidgets('renders newest at the top of the stack', (tester) async {
       final service = NotificationService();
       service.show(severity: NotificationSeverity.info, message: 'oldest');
       service.show(severity: NotificationSeverity.info, message: 'middle');
@@ -139,7 +142,20 @@ void main() {
 
       final oldest = tester.getCenter(find.text('oldest'));
       final newest = tester.getCenter(find.text('newest'));
-      expect(newest.dy, greaterThan(oldest.dy));
+      expect(newest.dy, lessThan(oldest.dy));
+    });
+
+    testWidgets('a silent notification renders no toast', (tester) async {
+      final service = NotificationService();
+      service.show(
+        severity: NotificationSeverity.info,
+        message: 'Quiet',
+        priority: NotificationPriority.silent,
+      );
+      await tester.pumpWidget(_host(service));
+      await tester.pump();
+      expect(find.text('Quiet'), findsNothing);
+      expect(service.notifications, hasLength(1));
     });
 
     testWidgets('Clear All dismisses every notification', (tester) async {
@@ -322,6 +338,32 @@ void main() {
       expect(invoked, 1);
       expect(service.notifications, isEmpty);
     });
+
+    testWidgets('a keepOpen action leaves the notification open', (
+      tester,
+    ) async {
+      final service = NotificationService();
+      var invoked = 0;
+      service.show(
+        severity: NotificationSeverity.info,
+        message: 'Confirm?',
+        actions: [
+          NotificationAction(
+            label: 'Peek',
+            keepOpen: true,
+            onInvoke: () => invoked++,
+          ),
+        ],
+      );
+      await tester.pumpWidget(_host(service));
+      await tester.pump();
+
+      await tester.tap(find.text('Peek'));
+      await tester.pump();
+
+      expect(invoked, 1);
+      expect(service.notifications, hasLength(1));
+    });
   });
 
   group('NotificationHost overflow', () {
@@ -459,7 +501,8 @@ void main() {
       expect(find.text('Cancel'), findsOneWidget);
     });
 
-    testWidgets('tapping cancel resolves the cancellation future', (
+    testWidgets('tapping cancel resolves the cancellation and closes the '
+        'notification', (
       tester,
     ) async {
       final service = NotificationService();
@@ -478,13 +521,14 @@ void main() {
       await tester.pump();
 
       expect(fired, isTrue);
-      // The card persists — the host owns the terminal transition.
-      expect(service.notifications, hasLength(1));
+      // Cancel is a plain primary action, so it closes the notification
+      // (progressService.ts, notificationsViewer.ts).
+      expect(service.notifications, isEmpty);
     });
 
     testWidgets(
-      'complete(successMessage:) converts the card to a success toast that '
-      'auto-dismisses after 6 seconds',
+      'complete(successMessage:) ends the progress, replaces the message and '
+      'lets the toast time out',
       (tester) async {
         final service = NotificationService();
         final controller = service.showProgress(message: 'Saving');
@@ -532,7 +576,8 @@ void main() {
       (NotificationSeverity.info, Codicons.info),
       (NotificationSeverity.warning, Codicons.warning),
       (NotificationSeverity.error, Codicons.error),
-      (NotificationSeverity.success, Codicons.pass),
+      // Deprecated: success renders as info.
+      (NotificationSeverity.success, Codicons.info),
     ]) {
       testWidgets('a ${severity.name} card leads with its codicon', (
         tester,
@@ -549,12 +594,15 @@ void main() {
       });
     }
 
-    testWidgets('a progress card leads with the sync codicon', (tester) async {
+    testWidgets('a progress card leads with its severity codicon', (
+      tester,
+    ) async {
       final service = NotificationService();
       service.showProgress(message: 'Saving');
       await tester.pumpWidget(_host(service));
       await tester.pump();
-      expect(find.byIcon(Codicons.sync), findsOneWidget);
+      expect(find.byIcon(Codicons.info), findsOneWidget);
+      expect(find.byIcon(Codicons.sync), findsNothing);
     });
 
     testWidgets('the dismiss and Clear All actions draw 16px codicons', (

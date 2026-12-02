@@ -28,17 +28,19 @@ const BorderRadius _smallRadius = WorkbenchLayoutConstants.controlsRadius;
 ///
 /// Behaviour summary (SPEC §spec:notification-center):
 ///
-/// - Cards render newest-at-bottom.
-/// - Info/success auto-dismiss after 6 s of uninterrupted
+/// - Cards render newest on top. Silent notifications render no card.
+/// - Other cards auto-dismiss after 6 s of uninterrupted
 ///   non-hover, window-focused time. Hovering pauses the timer; the
 ///   window losing focus pauses it (`AppLifecycleState.inactive` or
 ///   `paused`); resuming focus / leaving the hover resumes it from
 ///   the remaining duration.
-/// - Warning and error persist until manually dismissed.
+/// - Sticky notifications (`WorkbenchNotification.isSticky`), warnings
+///   and errors persist until dismissed. A timed-out card closes its
+///   notification, so a warning or error that timed out would be lost.
 /// - When two or more cards are present, a "Clear All" control
 ///   appears above the stack.
 /// - When more than [WorkbenchLayoutConstants.notificationMaxVisible]
-///   cards would render simultaneously, the oldest non-persistent
+///   cards would render simultaneously, the oldest transient
 ///   cards collapse into a "+N more" summary card occupying the top
 ///   slot. Tapping the summary expands the hidden cards into a
 ///   scrollable list. Persistent cards fill the visible slots first.
@@ -145,14 +147,25 @@ class _NotificationHostState extends State<NotificationHost>
     });
   }
 
-  /// Reconcile [_timers] with the current notification set. New
-  /// non-persistent notifications get a timer; removed notifications
-  /// drop theirs.
+  /// The notifications eligible for a card: every one but the silent.
+  Iterable<WorkbenchNotification> get _toastable => widget.service
+      .notifications
+      .where((n) => n.priority != NotificationPriority.silent);
+
+  /// Whether [n]'s card stays until dismissed: it is sticky, or a warning
+  /// or error, whose timeout would otherwise close it for good.
+  static bool _persists(WorkbenchNotification n) =>
+      // ignore: deprecated_member_use_from_same_package
+      n.isSticky || n.severity.persists;
+
+  /// Reconcile [_timers] with the current notification set. Transient
+  /// notifications get a timer; persistent and removed notifications drop
+  /// theirs.
   void _syncTimers() {
     final liveIds = <Object>{};
-    for (final notification in widget.service.notifications) {
+    for (final notification in _toastable) {
+      if (_persists(notification)) continue;
       liveIds.add(notification.id);
-      if (notification.severity.persists) continue;
       _timers.putIfAbsent(notification.id, () {
         final timer = _AutoDismissTimer(
           duration: WorkbenchLayoutConstants.notificationAutoDismissDuration,
@@ -176,9 +189,8 @@ class _NotificationHostState extends State<NotificationHost>
   }
 
   /// Partition the notification list into visible and overflow
-  /// according to SPEC §spec:notification-center: persistent cards (warning, error) fill
-  /// the visible slots first; the oldest non-persistent cards
-  /// overflow into the summary.
+  /// newest first: persistent cards fill the visible slots first; the
+  /// oldest transient cards overflow into the summary.
   _PartitionedNotifications _partition(List<WorkbenchNotification> all) {
     final budget = WorkbenchLayoutConstants.notificationMaxVisible;
     if (all.length <= budget) {
@@ -187,36 +199,30 @@ class _NotificationHostState extends State<NotificationHost>
     // Walk newest-first, keeping every persistent card and as many
     // transient cards as fit in the remaining slots. Everything
     // dropped becomes overflow.
-    final reversed = all.reversed.toList();
-    final keptReversed = <WorkbenchNotification>[];
+    final kept = <WorkbenchNotification>[];
     final overflow = <WorkbenchNotification>[];
-    for (final n in reversed) {
-      if (keptReversed.length < budget) {
-        keptReversed.add(n);
-      } else if (n.severity.persists) {
-        // Persistent card cannot overflow; evict the oldest transient
+    for (final n in all) {
+      if (kept.length < budget) {
+        kept.add(n);
+      } else if (_persists(n)) {
+        // A persistent card cannot overflow; evict the oldest transient
         // card from kept and push it into overflow instead.
-        final evictIndex = keptReversed.lastIndexWhere(
-          (k) => !k.severity.persists,
-        );
+        final evictIndex = kept.lastIndexWhere((k) => !_persists(k));
         if (evictIndex == -1) {
           // No transient to evict — pathological case where there
           // are more persistent cards than slots. Render all of them
           // anyway (operator must dismiss); the overflow stays
           // empty.
-          keptReversed.add(n);
+          kept.add(n);
         } else {
-          overflow.add(keptReversed.removeAt(evictIndex));
-          keptReversed.add(n);
+          overflow.add(kept.removeAt(evictIndex));
+          kept.add(n);
         }
       } else {
         overflow.add(n);
       }
     }
-    return _PartitionedNotifications(
-      visible: keptReversed.reversed.toList(),
-      overflow: overflow,
-    );
+    return _PartitionedNotifications(visible: kept, overflow: overflow);
   }
 
   void _toggleSummary() {
@@ -227,8 +233,7 @@ class _NotificationHostState extends State<NotificationHost>
 
   @override
   Widget build(BuildContext context) {
-    final notifications = widget.service.notifications;
-    final partition = _partition(notifications);
+    final partition = _partition(_toastable.toList());
     final overlay = _NotificationOverlay(
       service: widget.service,
       visible: partition.visible,
@@ -420,9 +425,6 @@ class _NotificationOverlay extends StatelessWidget {
               theme: theme,
               onDismiss: () => service.dismiss(visible[i].id),
               onHoverChanged: (h) => onHoverChanged(visible[i].id, h),
-              onCancelProgress: visible[i].cancellable
-                  ? () => service.progressControllerFor(visible[i].id)?.cancel()
-                  : null,
             ),
             if (i != visible.length - 1)
               const SizedBox(
@@ -580,11 +582,6 @@ class _SummaryCard extends StatelessWidget {
                           // run timers — they are already past the
                           // visible budget. Hover-pause is irrelevant.
                         },
-                        onCancelProgress: overflow[i].cancellable
-                            ? () => service
-                                  .progressControllerFor(overflow[i].id)
-                                  ?.cancel()
-                            : null,
                       ),
                       if (i != overflow.length - 1)
                         const SizedBox(
@@ -610,40 +607,45 @@ class _NotificationCard extends StatelessWidget {
   final VoidCallback onDismiss;
   final ValueChanged<bool> onHoverChanged;
 
-  /// Invoked when the operator presses the progress card's cancel
-  /// affordance. Null disables the affordance (non-progress cards or
-  /// non-cancellable progress).
-  final VoidCallback? onCancelProgress;
-
   const _NotificationCard({
     required this.notification,
     required this.theme,
     required this.onDismiss,
     required this.onHoverChanged,
-    this.onCancelProgress,
   });
+
+  /// The severity a card renders: the deprecated `success` and `progress`
+  /// render as `info`, VS Code having only three visible severities.
+  static NotificationSeverity _visibleSeverity(NotificationSeverity severity) {
+    switch (severity) {
+      case NotificationSeverity.warning:
+      case NotificationSeverity.error:
+        return severity;
+      // The deprecated severities fall through to info.
+      // ignore: deprecated_member_use_from_same_package
+      case NotificationSeverity.success:
+      // ignore: deprecated_member_use_from_same_package
+      case NotificationSeverity.progress:
+      case NotificationSeverity.info:
+        return NotificationSeverity.info;
+    }
+  }
 
   IconData _iconFor(NotificationSeverity severity) {
     switch (severity) {
-      case NotificationSeverity.info:
-        return Codicons.info;
-      case NotificationSeverity.success:
-        return Codicons.pass;
       case NotificationSeverity.warning:
         return Codicons.warning;
       case NotificationSeverity.error:
         return Codicons.error;
-      case NotificationSeverity.progress:
-        // Progress cards render the indicator (determinate bar or
-        // indeterminate spinner) inside the card body; the header
-        // icon doubles as a "working" affordance.
-        return Codicons.sync;
+      default:
+        return Codicons.info;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final severityColor = theme.severityForeground(notification.severity);
+    final severity = _visibleSeverity(notification.severity);
+    final severityColor = theme.severityForeground(severity);
     // The card is a card surface: the treatment rounds it at the same tier a
     // workbench part takes (§spec:modern-ui-surfaces). The clip and the fill
     // share the value so the severity stripe follows the same curve.
@@ -697,7 +699,7 @@ class _NotificationCard extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Icon(
-                                _iconFor(notification.severity),
+                                _iconFor(severity),
                                 color: severityColor,
                                 size: WorkbenchLayoutConstants
                                     .iconNotificationSeverity,
@@ -729,35 +731,14 @@ class _NotificationCard extends StatelessWidget {
                               ),
                             ],
                           ),
-                          if (notification.severity ==
-                              NotificationSeverity.progress) ...[
+                          if (notification.hasActiveProgress) ...[
                             const SizedBox(
                               height: WorkbenchLayoutConstants.spacingSize80,
                             ),
                             _ProgressIndicatorRow(
-                              value: notification.progress,
+                              value: notification.progressState?.fraction,
                               theme: theme,
                             ),
-                            if (onCancelProgress != null) ...[
-                              const SizedBox(
-                                height: WorkbenchLayoutConstants.spacingSize80,
-                              ),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: _ActionButton(
-                                  action: NotificationAction(
-                                    label: 'Cancel',
-                                    onInvoke: onCancelProgress!,
-                                  ),
-                                  theme: theme,
-                                  // Cancel must not dismiss the card —
-                                  // the host owns the terminal transition
-                                  // via complete()/fail(). Invoke the
-                                  // host callback only.
-                                  onInvoke: onCancelProgress!,
-                                ),
-                              ),
-                            ],
                           ],
                           if (notification.actions.isNotEmpty) ...[
                             const SizedBox(
@@ -776,12 +757,12 @@ class _NotificationCard extends StatelessWidget {
                                       theme: theme,
                                       onInvoke: () {
                                         // Run host callback first, then
-                                        // dismiss synchronously in the
-                                        // same frame so the operator
-                                        // sees the card vanish as the
-                                        // action completes (SPEC §spec:notification-center).
+                                        // close in the same frame unless
+                                        // the action keeps the
+                                        // notification open
+                                        // (SPEC §spec:notification-model).
                                         action.onInvoke();
-                                        onDismiss();
+                                        if (!action.keepOpen) onDismiss();
                                       },
                                     ),
                                 ],
@@ -864,7 +845,7 @@ class _ActionButton extends StatelessWidget {
   }
 }
 
-/// Progress indicator inside a `NotificationSeverity.progress` card.
+/// Progress indicator inside a card whose progress is running.
 /// Renders a [LinearProgressIndicator] driven by [value] — determinate
 /// when [value] is non-null, indeterminate otherwise. Theme tokens
 /// come from `notificationProgressTrack`/`notificationProgressFill`

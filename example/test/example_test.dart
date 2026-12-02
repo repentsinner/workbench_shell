@@ -251,7 +251,6 @@ void main() {
     expect(find.text('Progress'), findsOneWidget);
     // The Severities pane exposes the trigger buttons.
     expect(find.text('Info'), findsOneWidget);
-    expect(find.text('Success'), findsOneWidget);
     expect(find.text('Warning'), findsOneWidget);
     expect(find.text('Error'), findsOneWidget);
 
