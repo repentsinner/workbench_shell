@@ -86,6 +86,11 @@ const Key connectedTabStripKey = ValueKey('workbench-connected-tab-strip');
 @visibleForTesting
 const Key panelTabDividerKey = ValueKey('workbench-panel-tab-divider');
 
+/// Panel tabs switch with no transition: `compositePart.ts` takes the old
+/// composite's container off the DOM and shows the new one, so neither the
+/// indicator nor the content slides (§spec:tabbed-panel).
+const Duration _tabSwitchDuration = Duration.zero;
+
 /// Space [TabBar] reserves under each tab for the base treatment's underline;
 /// the framework's own default, kept so that layout is unchanged.
 const double _underlineIndicatorWeight = 2;
@@ -166,6 +171,7 @@ class _WorkbenchTabbedPanelState extends State<WorkbenchTabbedPanel>
     _tabController = TabController(
       length: widget.tabs.length,
       initialIndex: _resolvedIndex(0),
+      animationDuration: _tabSwitchDuration,
       vsync: this,
     );
     _tabController.addListener(_onTabChanged);
@@ -194,6 +200,7 @@ class _WorkbenchTabbedPanelState extends State<WorkbenchTabbedPanel>
       _tabController = TabController(
         length: widget.tabs.length,
         initialIndex: desiredIndex,
+        animationDuration: _tabSwitchDuration,
         vsync: this,
       );
       _tabController.addListener(_onTabChanged);
@@ -374,6 +381,10 @@ class _WorkbenchTabbedPanelState extends State<WorkbenchTabbedPanel>
           Expanded(
             child: TabBarView(
               controller: _tabController,
+              // Panel content is not a pager: a horizontal drag belongs to
+              // the content (a terminal selection, a wide table), never to
+              // tab switching.
+              physics: const NeverScrollableScrollPhysics(),
               children: [
                 for (final t in widget.tabs)
                   _KeepAliveTabContent(builder: t.contentBuilder),

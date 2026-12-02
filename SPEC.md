@@ -1314,6 +1314,14 @@ controller. `WorkbenchTheme` carries the tab strip tokens
 patch `Theme.of(context).copyWith(tabBarTheme: …)` around the
 primitive.
 
+**Tab switching**. Selecting a tab, by pointer or through
+`onRegisterFocusTab`, shall show its content and move the active-tab
+indicator on the next frame, with no slide transition. A horizontal
+drag over the content shall not switch tabs; the drag belongs to the
+content. Upstream's composite part swaps panel views by taking the
+outgoing container off the DOM and showing the incoming one, so
+nothing animates between them.
+
 **Canonical tab strip rendering**. Per §spec:capability-boundary enforcement, the tab
 strip is text-only. The shell applies that invariant in its
 rendering, and renders the label in the casing the host supplies —
