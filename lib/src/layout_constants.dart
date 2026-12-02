@@ -831,4 +831,38 @@ class WorkbenchLayoutConstants {
 
   /// 4px — progress bar track height inside a notification card.
   static const double notificationProgressBarHeight = 4.0;
+
+  /// 400px — the tallest the notification center's list grows, beneath its
+  /// header. The center is [notificationCardWidth] wide at most. VS Code
+  /// `notificationsCenter.ts` `MAX_DIMENSIONS = new Dimension(450, 400)`.
+  /// The center sits where a toast does: [notificationToastInset], or
+  /// [modernNotificationToastInset] under Modern UI, from the right and
+  /// above the status bar (`notificationsCenter.css` `right: 7px;
+  /// bottom: 29px`, `notificationsDialogs.css` 8px and 36px).
+  static const double notificationCenterMaxHeight = 400.0;
+
+  /// 35px — the notification center header. VS Code
+  /// `notificationsCenter.css` `.notifications-center-header { height: 35px }`.
+  static const double notificationCenterHeaderHeight = 35.0;
+
+  /// 42px — a collapsed notification row in the center, and the details row
+  /// an expanded one adds. VS Code `notificationsViewer.ts`
+  /// `DEFAULT_NOTIFICATION_ROW_HEIGHT = 42`.
+  static const double notificationRowHeight = 42.0;
+
+  /// 34px — [notificationRowHeight] under Modern UI. VS Code
+  /// `notificationsViewer.ts` `COMPACT_NOTIFICATION_ROW_HEIGHT = 34`, which
+  /// `modernUI.contribution.ts` applies.
+  static const double modernNotificationRowHeight = 34.0;
+
+  /// 22px — the line height of a notification row's message, icon and
+  /// toolbar. VS Code `notificationsList.css` `line-height: 22px`.
+  static const double notificationRowLineHeight = 22.0;
+
+  /// 5px — the horizontal padding of a notification row, the inset of its
+  /// details row, the margin either side of its buttons and the trailing
+  /// padding of the center header. VS Code `notificationsList.css`
+  /// `padding: 10px 5px`, `padding-left: 5px`, `margin: 4px 5px`, and
+  /// `notificationsCenter.css` `padding-right: 5px`.
+  static const double notificationRowInset = 5.0;
 }

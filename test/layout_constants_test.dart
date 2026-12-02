@@ -141,6 +141,16 @@ void main() {
         expect(WorkbenchLayoutConstants.modernNotificationToastGap, 4.0);
       });
 
+      test('center geometry matches notificationsCenter.ts/.css and '
+          'notificationsViewer.ts', () {
+        expect(WorkbenchLayoutConstants.notificationCenterMaxHeight, 400.0);
+        expect(WorkbenchLayoutConstants.notificationCenterHeaderHeight, 35.0);
+        expect(WorkbenchLayoutConstants.notificationRowHeight, 42.0);
+        expect(WorkbenchLayoutConstants.modernNotificationRowHeight, 34.0);
+        expect(WorkbenchLayoutConstants.notificationRowLineHeight, 22.0);
+        expect(WorkbenchLayoutConstants.notificationRowInset, 5.0);
+      });
+
       test('viewPaneHeaderHeight matches paneHeaders.css --pane-header-size '
           '(28px)', () {
         expect(WorkbenchLayoutConstants.viewPaneHeaderHeight, 28.0);

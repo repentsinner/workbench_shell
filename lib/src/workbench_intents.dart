@@ -9,7 +9,8 @@ import 'package:flutter/widgets.dart';
 /// at the widget that owns the underlying state.
 ///
 /// The shell publishes only commands that name nothing host-specific:
-/// [ToggleBottomPanelIntent] and the editor-tab commands. Host-specific
+/// [ToggleBottomPanelIntent], the editor-tab commands and the notification
+/// center commands. Host-specific
 /// commands (e.g. focusing a particular bottom-panel tab) use host-defined
 /// intents; `WorkbenchViewMenuTab` carries an arbitrary [Intent] so hosts can
 /// wire their own vocabulary through the menu.
@@ -60,4 +61,32 @@ class ActivateEditorTabAtIndexIntent extends Intent {
 /// `workbench.action.lastEditorInGroup`.
 class ActivateLastEditorTabIntent extends Intent {
   const ActivateLastEditorTabIntent();
+}
+
+// Notification center commands (§spec:notification-center-panel). A
+// `NotificationHost` handles each one for the subtree it wraps; a host binds
+// whichever chord it likes, VS Code's being Cmd/Ctrl+K Cmd/Ctrl+Shift+N for
+// the show command.
+
+/// Opens the notification center, removing every toast. VS Code
+/// `notifications.showList`.
+class ShowNotificationsCenterIntent extends Intent {
+  const ShowNotificationsCenterIntent();
+}
+
+/// Closes the notification center. VS Code `notifications.hideList`.
+class HideNotificationsCenterIntent extends Intent {
+  const HideNotificationsCenterIntent();
+}
+
+/// Opens the notification center when it is closed and closes it when it is
+/// open. VS Code `notifications.toggleList`.
+class ToggleNotificationsCenterIntent extends Intent {
+  const ToggleNotificationsCenterIntent();
+}
+
+/// Closes the notification center, then every notification whose progress
+/// is not running. VS Code `notifications.clearAll`.
+class ClearAllNotificationsIntent extends Intent {
+  const ClearAllNotificationsIntent();
 }

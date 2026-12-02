@@ -51,6 +51,24 @@ Future<void> _slideInDone(WidgetTester tester) async {
 /// toasts, not mounted and pushed off.
 Finder _shown(String text) => find.text(text).hitTestable();
 
+/// [text] anywhere but the notification center: on a toast.
+Finder _outsideCenter(String text) => find.byWidgetPredicate(
+  (w) => w is Text && w.data == text,
+  skipOffstage: false,
+).evaluate().where((e) {
+  var inCenter = false;
+  e.visitAncestorElements((a) {
+    if (a.widget.key == const ValueKey('notification-center')) {
+      inCenter = true;
+      return false;
+    }
+    return true;
+  });
+  return !inCenter;
+}).isEmpty
+    ? find.byKey(const ValueKey('no-such-widget'))
+    : find.text(text);
+
 /// A margin either side of a timeout boundary.
 const Duration _justUnder = Duration(milliseconds: 50);
 
@@ -450,12 +468,13 @@ void main() {
 
       service.showCenter();
       await tester.pump();
-      expect(find.text('A'), findsNothing);
+      // The center lists the notification; no toast shows it.
+      expect(_outsideCenter('A'), findsNothing);
       expect(service.notifications, hasLength(1));
 
       service.show(severity: NotificationSeverity.info, message: 'B');
       await tester.pump();
-      expect(find.text('B'), findsNothing);
+      expect(_outsideCenter('B'), findsNothing);
 
       // Closing the center does not resurrect them.
       service.hideCenter();

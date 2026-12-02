@@ -267,6 +267,31 @@ void main() {
     expect(find.textContaining('Info notice'), findsOneWidget);
   });
 
+  testWidgets('Notifications demo opens the center through its intent '
+      '(§spec:notification-center-panel)', (tester) async {
+    await tester.pumpWidget(const WorkbenchExampleApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Symbols.notifications_rounded));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Info'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Info'));
+    await tester.pump();
+
+    final toggle = find.text('Toggle notification center');
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('Notifications'), findsWidgets);
+    expect(find.byTooltip('Clear All Notifications'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Clear All Notifications'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Clear All Notifications'), findsNothing);
+    expect(find.textContaining('Info notice'), findsNothing);
+  });
+
   testWidgets('status bar problems item hides the info segment until the '
       'host reports info diagnostics (§spec:status-bar)', (tester) async {
     await tester.pumpWidget(const WorkbenchExampleApp());

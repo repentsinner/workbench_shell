@@ -1312,6 +1312,27 @@ class _NotificationsDemoController {
     job.runCancellable(onDone: () => _jobs.remove(controller.id));
   }
 
+  /// A notification with a source and a secondary action, to exercise the
+  /// center's expand/collapse and More Actions... menu.
+  void _showWithSourceAndMoreActions() {
+    service.show(
+      severity: NotificationSeverity.warning,
+      message:
+          'Index is out of date. Expand this row in the notification center '
+          'to see where it came from #${++_counter}',
+      source: 'Example Indexer',
+      secondaryActions: [
+        NotificationAction(
+          label: 'Rebuild Index',
+          onInvoke: () => service.show(
+            severity: NotificationSeverity.info,
+            message: 'Rebuilding index #${++_counter}',
+          ),
+        ),
+      ],
+    );
+  }
+
   void _showWithAction() {
     var dismissedId = Object();
     dismissedId = service.show(
@@ -1390,8 +1411,25 @@ class _NotificationTriggers extends StatelessWidget {
             label: 'With action button',
             onTap: controller._showWithAction,
           ),
+          _DemoButton(
+            label: 'With source and More Actions',
+            onTap: controller._showWithSourceAndMoreActions,
+          ),
           const SizedBox(height: WorkbenchLayoutConstants.spacingSize160),
-          _DemoButton(label: 'Clear all', onTap: controller.service.clear),
+          // The center intents (§spec:notification-center-panel): the pane
+          // sits inside the NotificationHost, so the host handles them.
+          _DemoButton(
+            label: 'Toggle notification center',
+            onTap: () => Actions.maybeInvoke(
+              context,
+              const ToggleNotificationsCenterIntent(),
+            ),
+          ),
+          _DemoButton(
+            label: 'Clear all',
+            onTap: () =>
+                Actions.maybeInvoke(context, const ClearAllNotificationsIntent()),
+          ),
         ],
       ),
     );

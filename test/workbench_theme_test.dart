@@ -594,6 +594,83 @@ void main() {
   });
 
   group('WorkbenchTheme notification tokens (§spec:notification-center)', () {
+    test('center tokens resolve their theme.ts keys', () {
+      final theme = WorkbenchTheme.fromVscodeColorMap(
+        const VscodeColorMap(
+          name: 'C',
+          baseType: 'vs-dark',
+          colors: {
+            'notificationCenter.border': Color(0xFF010101),
+            'notificationCenterHeader.foreground': Color(0xFF020202),
+            'notificationCenterHeader.background': Color(0xFF030303),
+            'notifications.border': Color(0xFF040404),
+          },
+        ),
+      );
+      expect(theme.notificationCenterBorder, const Color(0xFF010101));
+      expect(theme.notificationCenterHeaderForeground, const Color(0xFF020202));
+      expect(theme.notificationCenterHeaderBackground, const Color(0xFF030303));
+      expect(theme.notificationCenterRowBorder, const Color(0xFF040404));
+    });
+
+    test('center tokens fall back along theme.ts chains', () {
+      // notificationCenterHeader.background: lighten(notifications.background,
+      // 0.3) dark, darken(…, 0.05) light; notifications.border defaults to
+      // it; notificationCenterHeader.foreground has no default, so the
+      // header inherits notifications.foreground.
+      const bg = Color(0xFF404040);
+      for (final (type, factor) in [('vs-dark', 1.3), ('vs', 0.95)]) {
+        final theme = WorkbenchTheme.fromVscodeColorMap(
+          VscodeColorMap(
+            name: 'C',
+            baseType: type,
+            colors: const {'notifications.background': bg},
+          ),
+        );
+        final hsl = HSLColor.fromColor(bg);
+        final expected = hsl
+            .withLightness((hsl.lightness * factor).clamp(0.0, 1.0))
+            .toColor();
+        expect(theme.notificationCenterHeaderBackground, expected);
+        expect(theme.notificationCenterRowBorder, expected);
+        expect(
+          theme.notificationCenterHeaderForeground,
+          theme.notificationForeground,
+        );
+        expect(theme.notificationCenterBorder, theme.notificationBorder);
+      }
+    });
+
+    test('center tokens take part in copyWith, lerp and equality', () {
+      final base = WorkbenchTheme.fromVscodeColorMap(
+        const VscodeColorMap(name: 'B', baseType: 'vs-dark', colors: {}),
+      );
+      const c = Color(0xFF654321);
+      for (final (changed, read) in [
+        (
+          base.copyWith(notificationCenterBorder: c),
+          (WorkbenchTheme t) => t.notificationCenterBorder,
+        ),
+        (
+          base.copyWith(notificationCenterHeaderForeground: c),
+          (WorkbenchTheme t) => t.notificationCenterHeaderForeground,
+        ),
+        (
+          base.copyWith(notificationCenterHeaderBackground: c),
+          (WorkbenchTheme t) => t.notificationCenterHeaderBackground,
+        ),
+        (
+          base.copyWith(notificationCenterRowBorder: c),
+          (WorkbenchTheme t) => t.notificationCenterRowBorder,
+        ),
+      ]) {
+        expect(read(changed), c);
+        expect(changed, isNot(base));
+        expect(changed.hashCode, isNot(base.hashCode));
+        expect(read(base.lerp(changed, 1)), c);
+      }
+    });
+
     test('fall back to chrome neighbours when notifications.* omitted', () {
       final map = loader.parse('''
         {
