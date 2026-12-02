@@ -931,7 +931,7 @@ reuses the menu surface it already owns (§spec:menu-model). No control
 Flutter ships is duplicated, so §spec:form-controls-not-owned is not engaged.
 
 **The overflow button is persistent, not hover-gated.** Pane-header actions
-hide until the header is hovered or focused (§spec:section-header-actions)
+hide until the pane is hovered or holds focus (§spec:section-header-actions)
 because they hang off a per-pane header; the container title is persistent
 chrome that always carries at least the Views submenu, so its `⋯` button is
 always visible — matching VS Code's always-shown composite title toolbar.
@@ -979,8 +979,8 @@ always visible — matching VS Code's always-shown composite title toolbar.
 *Status: complete*
 
 A `WorkbenchViewPane` renders host-supplied `actions` (a `List<Widget>`)
-in its header's rightmost zone — hidden until the header is hovered or
-focused, shown only while the pane is expanded. This is the VS Code
+in its header's rightmost zone — hidden until the pointer is over the pane
+or focus is within it, shown only while the pane is expanded. This is the VS Code
 pane-header convention: refresh, add, and collapse sit beside the title,
 appear on hover, and vanish when the pane collapses.
 
@@ -1001,10 +1001,14 @@ The host supplies the action widgets and themes them against
 control is duplicated.
 
 **Visibility is one contractual rule, not two**: actions appear when the
-header is hovered or focused **and** the pane is expanded; collapsing the
-pane hides them entirely. VS Code gates both with a single compound rule
-(`.pane-header.expanded:hover .actions`), so hover-reveal and
-hide-on-collapse are inseparable. A per-pane *always-visible* mode
+pointer is anywhere over the pane, header or body, or focus is within the
+pane, **and** the pane is expanded; collapsing the pane hides them
+entirely. VS Code gates both with a single compound rule
+(`.pane:hover > .pane-header.expanded > .actions`, with a
+`.pane:focus-within` twin, in `paneview.css`), so hover-reveal and
+hide-on-collapse are inseparable. The Modern UI hover tint answers the
+header alone (`.pane-header:hover`), so pointing at the body reveals the
+actions without tinting the header (§spec:modern-ui-surfaces). A per-pane *always-visible* mode
 (`actionsAlwaysVisible`) pins the actions on regardless of hover/focus,
 still only while expanded (VS Code's `ViewPaneShowActions.Always`).
 Reveal gates the same way on a non-collapsible pane — there is no
@@ -1014,7 +1018,9 @@ collapsed state to hide on, so hover/focus alone governs.
 → title → `infoTooltip` icon (the shell's analog of VS Code's dimmed
 `.description` metadata) → actions (rightmost). Metadata hugs the title;
 operations hug the right edge; each action's vertical center matches the
-title's.
+title's. The title holds one line and truncates with an ellipsis when the
+header is too narrow for it (`paneviewlet.css` `h3.title`:
+`white-space: nowrap; text-overflow: ellipsis`).
 
 **The shell places actions raw, without a size constraint**: the header
 row grows to the tallest action. Clamping action height to the
@@ -1032,9 +1038,12 @@ visibility.
 
 **Observable behavior**:
 
-- Actions are hidden until the header is hovered or focused, and only
-  while the pane is expanded; collapsing hides them entirely. An empty
-  `actions` list renders the header exactly as before.
+- Actions are hidden until the pointer is over the pane (header or body)
+  or focus is within it, and only while the pane is expanded; collapsing
+  hides them entirely. An empty `actions` list renders the header exactly
+  as before.
+- A title too long for the header renders on one line, truncated with an
+  ellipsis.
 - An `actionsAlwaysVisible` pane shows its actions without hover or
   focus, while expanded.
 - Actions render in the rightmost zone, after the title and optional
@@ -1092,11 +1101,13 @@ header toolbar stops the toggle from firing.
 
 **Canonical rendering**: the chevron leads the collapsible header (twisty
 → title → metadata → actions), drawn as the codicons `chevron-down` and
-`chevron-right` (§spec:chrome-icons) with orientation reflecting state. The twisty's space is reserved even when a
-pane is non-collapsible — VS Code always renders the twisty container, so
-a non-collapsible pane shows no chevron but keeps the indent and its title
-aligns with the collapsible panes' titles rather than re-justifying into
-the chevron's place. The header exposes Flutter `Semantics(expanded: …)`;
+`chevron-right` (§spec:chrome-icons) with orientation reflecting state. A
+non-collapsible header drops the twisty and indents its title 8px
+(`viewPaneNonCollapsibleTitleIndent`): `paneviewlet.css` hides
+`.not-collapsible .twisty-container` and sets
+`.not-collapsible .title { margin-left: 8px }`. Only a lone pane is
+non-collapsible (§spec:view-stack), so no collapsible title sits beside it
+to align with. The header exposes Flutter `Semantics(expanded: …)`;
 its focus ring and keyboard operation are §spec:view-pane-focus.
 Body-transition animation is an implementation choice; the contract is body
 visibility, not motion.
@@ -1104,7 +1115,8 @@ visibility, not motion.
 **Observable behavior**:
 
 - Collapsibility is set by the container (§spec:view-stack); a
-  non-collapsible pane renders its body unconditionally with no chevron.
+  non-collapsible pane renders its body unconditionally with no chevron,
+  and its title starts 8px from the header's content edge.
 - A collapsible header shows a leading twistie whose orientation reflects
   expanded vs collapsed and stays visible in both states.
 - Pointer activation of the header toggles the pane; collapse hides the
@@ -3890,6 +3902,7 @@ and makes a stale row visible on inspection.
 | `activityBarWidth` | 48 | [`activitybarPart.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/activitybar/activitybarPart.ts) — `static readonly ACTIVITYBAR_WIDTH = 48`, applied by [`activitybarpart.css`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/activitybar/media/activitybarpart.css) as `width: var(--activity-bar-width, 48px)` | 1.138.0 |
 | `activityBarIndicatorWidth` | 2 | [`activityaction.css`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/activitybar/media/activityaction.css) — `.action-item.checked .active-item-indicator:before { border-left: 2px solid }`; cross-confirmed by [`activityBar.css`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/contrib/modernUI/browser/media/activityBar.css), whose override is commented "Drop the 2px left border indicator on the active item" | 1.138.0 |
 | `baseViewPaneHeaderHeight` | 22 | [`paneview.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/base/browser/ui/splitview/paneview.ts) — `DEFAULT_PANE_HEADER_SIZE = 22`, the band `viewPaneHeaderHeight` raises under the treatment (§spec:modern-ui-surfaces) | 1.138.0 |
+| `viewPaneNonCollapsibleTitleIndent` | 8 | [`paneviewlet.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/views/media/paneviewlet.css) — `.pane-header.not-collapsible .title { margin-left: 8px }`, with the twisty container hidden | 1.148.0 |
 | `sidebarHeadingHeight` | 35 | [`part.css`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/media/part.css) — `.part > .title { height: 35px }`, the band `modernPartTitleHeight` tightens under the treatment (§spec:modern-ui-surfaces) | 1.138.0 |
 | `panelTabStripHeight` | 35 | shared `.part > .title` (same file); also tightened by `modernPartTitleHeight` | 1.138.0 |
 | `modernPartTitleHeight` | 32 | [`padding.css`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/contrib/modernUI/browser/media/padding.css) — `.part > .title, .part > .header-or-footer { height: 32px }`, commented "KEEP IN SYNC WITH: part.ts PartLayout.AREA_HEIGHT_MODERN_UI" | 1.138.0 |
