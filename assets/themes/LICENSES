@@ -43,8 +43,8 @@ Refreshing these snapshots
 Snapshots are refreshed against the latest stable VS Code release tag,
 not `main`, so every file matches a version users run.
 
-Last refreshed against microsoft/vscode release tag `1.138.0` on
-2026-09-16.
+Last refreshed against microsoft/vscode release tag `1.148.0` on
+2026-12-01.
 
 Each file is a *flattened* snapshot: the loader does not resolve VS
 Code's `include:` directives, so an upstream theme's whole chain is
