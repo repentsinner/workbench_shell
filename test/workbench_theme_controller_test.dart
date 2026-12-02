@@ -322,4 +322,253 @@ void main() {
       expect(a.brightness, Brightness.dark);
     });
   });
+
+  group('WorkbenchThemeController high contrast (§spec:high-contrast)', () {
+    final binding = TestWidgetsFlutterBinding.ensureInitialized();
+    final dispatcher = binding.platformDispatcher;
+
+    void setOsHighContrast(bool on) {
+      dispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(
+        highContrast: on,
+      );
+    }
+
+    tearDown(() {
+      dispatcher.clearAccessibilityFeaturesTestValue();
+      dispatcher.clearPlatformBrightnessTestValue();
+    });
+
+    test('defaultAvailableThemes bundles both high-contrast themes', () {
+      // extensions/theme-defaults/package.json: "Dark High Contrast"
+      // (hc-black) and "Light High Contrast" (hc-light).
+      final entries = WorkbenchThemeController.defaultAvailableThemes;
+      final dark = entries.firstWhere((e) => e.filename == 'hc_black.json');
+      final light = entries.firstWhere((e) => e.filename == 'hc_light.json');
+      expect(dark.label, 'Dark High Contrast');
+      expect(dark.brightness, Brightness.dark);
+      expect(light.label, 'Light High Contrast');
+      expect(light.brightness, Brightness.light);
+    });
+
+    test('preferred high-contrast slots default to the bundled pair', () {
+      final controller = WorkbenchThemeController(
+        initialTheme: _placeholderTheme(),
+      );
+      addTearDown(controller.dispose);
+      expect(controller.preferredHighContrastDark, 'hc_black.json');
+      expect(controller.preferredHighContrastLight, 'hc_light.json');
+      expect(controller.autoDetectHighContrast, isTrue);
+    });
+
+    test('reads the OS high-contrast flag on construction', () async {
+      dispatcher.platformBrightnessTestValue = Brightness.dark;
+      setOsHighContrast(true);
+
+      final controller = WorkbenchThemeController(
+        initialTheme: _placeholderTheme(),
+      );
+      addTearDown(controller.dispose);
+      await controller.pendingResolution;
+
+      expect(controller.highContrast, isTrue);
+      expect(controller.selectedFilename, 'hc_black.json');
+      expect(controller.theme.themeType, VscodeThemeType.highContrastDark);
+      expect(controller.brightness, Brightness.dark);
+    });
+
+    test('picks the light high-contrast theme under a light OS', () async {
+      dispatcher.platformBrightnessTestValue = Brightness.light;
+      setOsHighContrast(true);
+
+      final controller = WorkbenchThemeController(
+        initialTheme: _placeholderTheme(),
+      );
+      addTearDown(controller.dispose);
+      await controller.pendingResolution;
+
+      expect(controller.selectedFilename, 'hc_light.json');
+      expect(controller.theme.themeType, VscodeThemeType.highContrastLight);
+    });
+
+    test('follows the OS flag and restores the previous theme', () async {
+      dispatcher.platformBrightnessTestValue = Brightness.dark;
+      setOsHighContrast(false);
+
+      final controller = WorkbenchThemeController(
+        initialTheme: _placeholderTheme(),
+      );
+      addTearDown(controller.dispose);
+      await controller.pendingResolution;
+      expect(controller.selectedFilename, 'dark_modern.json');
+
+      var notifications = 0;
+      controller.addListener(() => notifications += 1);
+
+      // Setting the test value fires onAccessibilityFeaturesChanged.
+      setOsHighContrast(true);
+      await controller.pendingResolution;
+      expect(controller.highContrast, isTrue);
+      expect(controller.selectedFilename, 'hc_black.json');
+      expect(notifications, greaterThanOrEqualTo(1));
+
+      setOsHighContrast(false);
+      await controller.pendingResolution;
+      expect(controller.highContrast, isFalse);
+      expect(controller.selectedFilename, 'dark_modern.json');
+    });
+
+    test('an OS brightness flip under high contrast swaps the pair', () async {
+      dispatcher.platformBrightnessTestValue = Brightness.dark;
+      setOsHighContrast(true);
+
+      final controller = WorkbenchThemeController(
+        initialTheme: _placeholderTheme(),
+      );
+      addTearDown(controller.dispose);
+      await controller.pendingResolution;
+      expect(controller.selectedFilename, 'hc_black.json');
+
+      dispatcher.platformBrightnessTestValue = Brightness.light;
+      await controller.pendingResolution;
+      expect(controller.selectedFilename, 'hc_light.json');
+    });
+
+    test('the host can set the flag where the embedder reports none', () async {
+      // The macOS embedder never reports AccessibilityFeatures.highContrast,
+      // so a host reads "Increase contrast" itself and sets the flag.
+      dispatcher.platformBrightnessTestValue = Brightness.light;
+      setOsHighContrast(false);
+
+      final controller = WorkbenchThemeController(
+        initialTheme: _placeholderTheme(),
+      );
+      addTearDown(controller.dispose);
+      await controller.pendingResolution;
+      expect(controller.selectedFilename, 'light_modern.json');
+
+      controller.highContrast = true;
+      await controller.pendingResolution;
+      expect(controller.selectedFilename, 'hc_light.json');
+
+      controller.highContrast = false;
+      await controller.pendingResolution;
+      expect(controller.selectedFilename, 'light_modern.json');
+    });
+
+    test('an unrelated accessibility change keeps the host flag', () async {
+      dispatcher.platformBrightnessTestValue = Brightness.dark;
+      setOsHighContrast(false);
+
+      final controller = WorkbenchThemeController(
+        initialTheme: _placeholderTheme(),
+      );
+      addTearDown(controller.dispose);
+      controller.highContrast = true;
+      await controller.pendingResolution;
+
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(reduceMotion: true);
+      await controller.pendingResolution;
+      expect(controller.highContrast, isTrue);
+      expect(controller.selectedFilename, 'hc_black.json');
+    });
+
+    test('a constructor flag overrides the dispatcher reading', () async {
+      dispatcher.platformBrightnessTestValue = Brightness.dark;
+      setOsHighContrast(false);
+
+      final controller = WorkbenchThemeController(
+        initialTheme: _placeholderTheme(),
+        highContrast: true,
+      );
+      addTearDown(controller.dispose);
+      await controller.pendingResolution;
+      expect(controller.selectedFilename, 'hc_black.json');
+    });
+
+    test('a pinned theme mode ignores the flag', () async {
+      dispatcher.platformBrightnessTestValue = Brightness.dark;
+      setOsHighContrast(true);
+
+      final controller = WorkbenchThemeController(
+        initialTheme: _placeholderTheme(),
+        themeMode: ThemeMode.dark,
+      );
+      addTearDown(controller.dispose);
+      await controller.pendingResolution;
+      expect(controller.selectedFilename, 'dark_modern.json');
+
+      controller.themeMode = ThemeMode.system;
+      await controller.pendingResolution;
+      expect(controller.selectedFilename, 'hc_black.json');
+    });
+
+    test('turning auto-detect off ignores the flag', () async {
+      dispatcher.platformBrightnessTestValue = Brightness.dark;
+      setOsHighContrast(true);
+
+      final controller = WorkbenchThemeController(
+        initialTheme: _placeholderTheme(),
+        autoDetectHighContrast: false,
+      );
+      addTearDown(controller.dispose);
+      await controller.pendingResolution;
+      expect(controller.selectedFilename, 'dark_modern.json');
+
+      controller.autoDetectHighContrast = true;
+      await controller.pendingResolution;
+      expect(controller.selectedFilename, 'hc_black.json');
+    });
+
+    test('changing the active high-contrast slot swaps the theme', () async {
+      dispatcher.platformBrightnessTestValue = Brightness.dark;
+      setOsHighContrast(true);
+
+      final controller = WorkbenchThemeController(
+        initialTheme: _placeholderTheme(),
+      );
+      addTearDown(controller.dispose);
+      await controller.pendingResolution;
+
+      controller.preferredHighContrastDark = 'monokai.json';
+      await controller.pendingResolution;
+      expect(controller.selectedFilename, 'monokai.json');
+
+      // The ordinary dark slot is not the one in force.
+      controller.preferredDark = 'solarized_dark.json';
+      await controller.pendingResolution;
+      expect(controller.selectedFilename, 'monokai.json');
+    });
+
+    test('picking a theme under high contrast records it in the '
+        'high-contrast slot', () async {
+      // setColorTheme writes the setting getColorThemeSettingId names, which
+      // is the preferred high-contrast slot while high contrast is detected.
+      dispatcher.platformBrightnessTestValue = Brightness.dark;
+      setOsHighContrast(true);
+
+      final controller = WorkbenchThemeController(
+        initialTheme: _placeholderTheme(),
+      );
+      addTearDown(controller.dispose);
+      await controller.pendingResolution;
+
+      await controller.selectTheme('dark_plus.json');
+      expect(controller.selectedFilename, 'dark_plus.json');
+      expect(controller.preferredHighContrastDark, 'dark_plus.json');
+      expect(controller.preferredDark, 'dark_modern.json');
+      expect(controller.themeMode, ThemeMode.system);
+    });
+
+    test('restores the accessibility handler after out-of-order disposal', () {
+      final original = dispatcher.onAccessibilityFeaturesChanged;
+
+      final a = WorkbenchThemeController(initialTheme: _placeholderTheme());
+      final b = WorkbenchThemeController(initialTheme: _placeholderTheme());
+      a.dispose();
+      b.dispose();
+
+      expect(dispatcher.onAccessibilityFeaturesChanged, same(original));
+    });
+  });
 }

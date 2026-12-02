@@ -1492,9 +1492,10 @@ class _AppearanceSettings extends StatelessWidget {
 }
 
 /// "Color Theme" view pane body — the active-theme dropdown plus the
-/// preferred dark/light slots, driven by [WorkbenchThemeController]. When
-/// auto-detect is on, the "Color theme" field is disabled and the active
-/// theme is paired to system brightness via the two preferred slots.
+/// preferred dark/light and high-contrast slots, driven by
+/// [WorkbenchThemeController]. When auto-detect is on, the "Color theme"
+/// field is disabled and the active theme is paired to system brightness
+/// via the preferred slots.
 class _ColorThemeSettings extends StatelessWidget {
   const _ColorThemeSettings({required this.themeController});
 
@@ -1558,6 +1559,36 @@ class _ColorThemeSettings extends StatelessWidget {
                 onChanged: (filename) {
                   if (filename != null) {
                     themeController.preferredLight = filename;
+                  }
+                },
+              ),
+              const SizedBox(height: WorkbenchLayoutConstants.spacingSize240),
+              _ThemeDropdownField(
+                label: 'Preferred high contrast color theme',
+                description:
+                    'Used in high contrast dark mode when the OS asks for '
+                    'high contrast and "Auto detect color scheme" is on.',
+                entries: darkThemes,
+                value: themeController.preferredHighContrastDark,
+                enabled: true,
+                onChanged: (filename) {
+                  if (filename != null) {
+                    themeController.preferredHighContrastDark = filename;
+                  }
+                },
+              ),
+              const SizedBox(height: WorkbenchLayoutConstants.spacingSize240),
+              _ThemeDropdownField(
+                label: 'Preferred high contrast light color theme',
+                description:
+                    'Used in high contrast light mode when the OS asks for '
+                    'high contrast and "Auto detect color scheme" is on.',
+                entries: lightThemes,
+                value: themeController.preferredHighContrastLight,
+                enabled: true,
+                onChanged: (filename) {
+                  if (filename != null) {
+                    themeController.preferredHighContrastLight = filename;
                   }
                 },
               ),
