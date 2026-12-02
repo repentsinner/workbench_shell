@@ -726,6 +726,13 @@ class WorkbenchLayoutConstants {
   /// `4px 0`, so the first and last rows clear the panel's rounded corners.
   static const double menuPanelVerticalPadding = spacingSize40;
 
+  /// Popup menu panel minimum width. VS Code's
+  /// [`menu.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/menu/menu.ts)
+  /// gives `.monaco-menu` `min-width: 160px`, so a menu of short labels
+  /// still opens at a readable width. The panel rounds at
+  /// [cornerRadiusLarge], the outer tier the same rule names.
+  static const double menuMinWidth = 160;
+
   /// 300px — welcome-view button width cap (§spec:structural-primitives).
   /// VS Code's `welcomeView.css` caps `.monaco-button` at `max-width: 300px`;
   /// a welcome button stretches full width in a narrow pane and centers at
