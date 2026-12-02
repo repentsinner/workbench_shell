@@ -1317,7 +1317,7 @@ debounce of its own.
 panel's `TabController`, scrollable tab strip, close button,
 header spacing, and panel background. Hosts pass an ordered list
 of tab descriptors (stable id, natural-case `String` label,
-optional `PanelTabBadge`, content builder), an `initialTabId`, an
+optional `WorkbenchBadge`, content builder), an `initialTabId`, an
 `onTogglePanel` callback for the close button, and optional
 `onActiveTabChanged` / `onRegisterFocusTab` hooks so the View menu
 and keyboard shortcuts can drive tab focus through the same
@@ -1332,14 +1332,10 @@ strip is text-only. The shell applies that invariant in its
 rendering, and renders the label in the casing the host supplies —
 `'Output'`, `'Debug Console'` — which is what the Modern UI
 treatment shows (§spec:modern-ui-surfaces). Consumers needing the VS
-Code "Problems (3)" pattern supply a typed `PanelTabBadge` (count
-only) which the shell renders inline next to the label,
-painting the pill in VS Code's generic badge accent
-(`badge.background` / `badge.foreground`) — a separate slot from
-the panel-active underline. The badge does not vary by severity:
-a multi-severity collection (e.g. a task list mixing error /
-warning / info) has no obvious "summary severity" to project
-(highest? most populous?), so the count stands on its own.
+Code "Problems (3)" pattern supply a typed `WorkbenchBadge`, which the
+shell renders inline after the label in `panelTitleBadge.*`, a
+separate slot from the panel-active underline
+(§spec:activity-bar-badges).
 
 ### Status Bar §spec:status-bar
 
@@ -2125,25 +2121,43 @@ both from one composite bar
 
 ### Badges §spec:activity-bar-badges
 
-- An activity bar item and a panel tab each accept an optional
-  `WorkbenchBadge`: a number, an icon, or progress
+- An activity bar item (`ActivityBarItem.badge`) and a panel tab
+  (`WorkbenchPanel.workbenchBadge`, `WorkbenchPanelTab.workbenchBadge`)
+  each accept an optional `WorkbenchBadge`: a number, an icon, or
+  progress
   ([`activity.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/services/activity/common/activity.ts)).
-  `PanelTabBadge` is deprecated in favour of it.
-- A number of 0 shows no badge. Numbers above 999 render as thousands
-  ("1K", or "1K+" when not exact), never "99+".
+  `PanelTabBadge` and the panel `badge` field are deprecated in favour of
+  it; a `PanelTabBadge` renders as a number badge. An item carries one
+  badge, so upstream's precedence among several activities (progress,
+  then icon, then number) has no counterpart.
+- A number of 0 or less shows no badge. Numbers above 999 render as
+  thousands, floored ("1K", or "1K+" when not exact), never "99+"
+  ([`compositeBarActions.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/compositeBarActions.ts)).
 - An icon badge carries an optional severity. Warning and error badges
-  resolve `activityWarningBadge.*` and `activityErrorBadge.*`; other
-  badges resolve `activityBarBadge.*` on the activity bar and
-  `panelTitleBadge.*` on panel tabs, falling back to `badge.*`.
-- A progress badge shows the sync glyph after 300 ms and holds for at
-  least 300 ms, so a short task does not flicker it.
-- The badge sits at the item's top-right on the activity bar and inline
-  after the label on a panel tab, at upstream's geometry for the
-  density and the Modern UI treatment
+  resolve `activityWarningBadge.*` and `activityErrorBadge.*` on either
+  surface. Other badges resolve `activityBarBadge.*` on the activity bar,
+  registered as `#007ACC` on white, and `panelTitleBadge.*` on panel
+  tabs, which upstream registers as `activityBarBadge.*`
+  ([`theme.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/common/theme.ts)).
+- A progress badge appears after 300 ms and holds for at least 300 ms,
+  so a short task does not flicker it
+  ([`progressService.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/services/progress/browser/progressService.ts)).
+  Until it appears, the badge it replaces stays. It paints as an empty
+  16px disc in the badge colours: no stylesheet at 1.148.0 gives the
+  progress badge any content.
+- The badge sits at the item's top-right on the activity bar (24px down
+  and 8px in on the base bar, 18px down and 3px in under the Modern UI
+  treatment) and 2px after the label on a panel tab, at upstream's
+  geometry
   ([`activityaction.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/activitybar/media/activityaction.css),
+  [`activityBar.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/activityBar.css),
   [`paneCompositePart.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/media/paneCompositePart.css)).
-  A number badge's value also reaches the item's tooltip and semantics
-  label.
+  Upstream's compact activity bar geometry belongs to the activity bar's
+  own size setting, which the shell does not offer, so the Modern UI
+  density does not change it.
+- The item's tooltip and semantics label read "Label - description",
+  as upstream's `computeTitle` builds them. A number badge without a
+  description contributes its count.
 - The operator can hide an item's badge from its context menu
   (§spec:context-menus); the choice persists.
 
@@ -3918,6 +3932,8 @@ and makes a stale row visible on inspection.
 | `panelMinHeight` | 77 | [`panelPart.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/panel/panelPart.ts) — `readonly minimumHeight: number = 77` | 1.138.0 |
 | `panelDefaultHeightRatio` | 1/3 | [`layout.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/layout.ts) — `PANEL_SIZE.defaultValue = … mainContainerDimension.height / 3` for a bottom panel | 1.148.0 |
 | `editorMinHeight` | 70 | [`editor.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/editor.ts) — `DEFAULT_EDITOR_MIN_DIMENSIONS = new Dimension(220, 70)` | 1.148.0 |
+| Composite bar badge geometry (`activityBarBadgeTop`, `activityBarBadgeRight`, `modernActivityBarBadgeTop`, `modernActivityBarBadgeRight`, `compositeBarBadgeSize`, `activityBarBadgeMinWidth`, `activityBarBadgePaddingX`, `activityBarBadgeRadius`, `activityBarBadgeFontSize`, `activityBarBadgeIconSize`, `panelBadgeGap`, `panelBadgePadding`, `panelIconBadgePadding`, `panelBadgeFontSize`) | 24 / 8 / 18 / 3 / 16 / 8 / 4 / 20 / 9 / 13 / 2 / 3×5 / 3 / 10 | [`activityaction.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/activitybar/media/activityaction.css) `.badge .badge-content`, [`activityBar.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/activityBar.css) `.badge .badge-content`, [`paneCompositePart.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/media/paneCompositePart.css) `.badge .badge-content` | 1.148.0 |
+| `badgeProgressDelay`, `badgeProgressMinVisible` | 300 ms / 300 ms | [`progressService.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/services/progress/browser/progressService.ts) `showOnActivityBar` — `options.delay \|\| 300`, `minTimeVisible = 300` | 1.148.0 |
 | `notificationCardWidth` | 450 | [`notificationsToasts.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/notifications/notificationsToasts.ts) — `private static readonly MAX_WIDTH = 450` | 1.138.0 |
 | `iconNotificationSeverity` | 18 | [`notificationsList.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/media/notificationsList.css) — `.notification-list-item-icon { font-size: 18px }`, the one codicon the workbench draws above the 16px default | 1.148.0 |
 

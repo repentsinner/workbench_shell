@@ -110,6 +110,15 @@ void main() {
     expect(find.text('workbench_shell example'), findsOneWidget);
   });
 
+  testWidgets('the Search item shows its 1200-result badge as 1K+', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const WorkbenchExampleApp());
+    await tester.pumpAndSettle();
+    expect(find.text('1K+'), findsOneWidget);
+    expect(find.byTooltip('Search - 1200 results'), findsOneWidget);
+  });
+
   testWidgets('tapping a second activity-bar item switches sidebars', (
     tester,
   ) async {
