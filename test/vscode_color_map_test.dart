@@ -32,10 +32,37 @@ void main() {
       );
     });
 
+    // VS Code's Color.Format.CSS.parseHex (src/vs/base/common/color.ts)
+    // accepts the CSS shorthands too, doubling each digit, and bundled
+    // themes use them.
+    test('parses #RGB shorthand', () {
+      expect(
+        VscodeColorThemeLoader.parseHexColor('#FFF'),
+        const Color(0xFFFFFFFF),
+      );
+      expect(
+        VscodeColorThemeLoader.parseHexColor('#1a2'),
+        const Color(0xFF11AA22),
+      );
+    });
+
+    test('parses #RGBA shorthand', () {
+      expect(
+        VscodeColorThemeLoader.parseHexColor('#ccc3'),
+        const Color(0x33CCCCCC),
+      );
+      expect(
+        VscodeColorThemeLoader.parseHexColor('#0000'),
+        const Color(0x00000000),
+      );
+    });
+
     test('returns null for invalid input', () {
       expect(VscodeColorThemeLoader.parseHexColor('invalid'), isNull);
       expect(VscodeColorThemeLoader.parseHexColor('#GG0000'), isNull);
       expect(VscodeColorThemeLoader.parseHexColor('#12345'), isNull);
+      expect(VscodeColorThemeLoader.parseHexColor('#GGG'), isNull);
+      expect(VscodeColorThemeLoader.parseHexColor('#12'), isNull);
     });
 
     test('returns null for empty hash', () {
@@ -298,6 +325,30 @@ void main() {
           reason: '$name is stale against upstream',
         );
       }
+    });
+
+    WorkbenchTheme themeOf(String name) => WorkbenchTheme.fromVscodeColorMap(
+      loader.parse(File('assets/themes/$name.json').readAsStringSync()),
+    );
+
+    test('Light+ draws the active activity bar icon white from its #FFF '
+        'shorthand', () {
+      // light_plus.json writes modernActivityBarItem.activeForeground as
+      // "#FFF". Dropped, the icon falls back to the dark list foreground and
+      // disappears against the dark bar.
+      expect(
+        themeOf('light_plus').activityBarItemActiveForeground,
+        const Color(0xFFFFFFFF),
+      );
+    });
+
+    test('Dark+ draws the pane header rule from its #ccc3 shorthand', () {
+      // dark_plus.json writes sideBarSectionHeader.border as "#ccc3"; dropped,
+      // the rule between stacked panes vanishes.
+      expect(
+        themeOf('dark_plus').sideBarSectionHeaderBorder,
+        const Color(0x33CCCCCC),
+      );
     });
 
     test('Solarized Dark draws its hairline darker than the editor it frames', () {
