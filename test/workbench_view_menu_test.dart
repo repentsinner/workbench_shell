@@ -685,15 +685,18 @@ void main() {
       );
     });
 
-    testWidgets('popup panel draws no hairline when menu.border is absent', (
+    testWidgets('popup panel hairline falls back to editorWidget.border', (
       tester,
     ) async {
-      // VS Code registers `menu.border` as null outside high contrast, and
-      // §spec:vscode-theme-format says a null token paints nothing.
-      final theme = testWorkbenchTheme.copyWith(
-        menuBackground: const Color(0xFF1F1F1F),
+      // VS Code registers `menu.border` as null outside high contrast, but
+      // `defaultMenuStyles` paints `menu.border ?? editorWidget.border`.
+      final theme = WorkbenchTheme.fromVscodeColorMap(
+        const VscodeColorMap(
+          name: 'T',
+          baseType: 'vs-dark',
+          colors: {'editorWidget.border': Color(0xFF3C3C3C)},
+        ),
       );
-      expect(theme.menuBorder, isNull);
       await tester.pumpWidget(buildHarness(theme));
       await tester.pumpAndSettle();
 
@@ -701,7 +704,10 @@ void main() {
       await tester.pumpAndSettle();
 
       final panel = popupPanelOf(tester, 'MDI');
-      expect((panel.shape! as OutlinedBorder).side, BorderSide.none);
+      expect(
+        (panel.shape! as OutlinedBorder).side.color,
+        const Color(0xFF3C3C3C),
+      );
     });
 
     testWidgets('popup row takes menu.foreground and the menu selection pair', (

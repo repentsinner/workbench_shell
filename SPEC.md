@@ -294,13 +294,15 @@ owns the stacking, the headers, and the chrome between bodies.
   omits the rule — VS Code draws no divider above the first pane (and
   none between the container's own header and the first pane). Both
   come from `WorkbenchTheme` tokens mapped from VS Code's
-  `sideBarSectionHeader.background` and `sideBarSectionHeader.border`,
-  each nullable so a theme that omits the token suppresses that paint
-  (§spec:theming, following the existing nullable-border pattern). These
-  are **not** high-contrast-only: the bundled default themes set both to
-  opaque or near-opaque values, so the band and the rule render in
-  normal light and dark themes — they are the visible separation between
-  VS Code's stacked panes, not whitespace.
+  `sideBarSectionHeader.background` and `sideBarSectionHeader.border`
+  with upstream's registered defaults (§spec:theming): the band defaults
+  to `#808080` at 20%, and the rule to `contrastBorder`, which is null
+  unless the theme sets it, so the base header then draws no rule. Under
+  the Modern UI treatment the rule falls back to `surface.border`
+  (`paneHeaders.css`). These are **not** high-contrast-only: the bundled
+  default themes set both to opaque or near-opaque values, so the band
+  and the rule render in normal light and dark themes — they are the
+  visible separation between VS Code's stacked panes, not whitespace.
 - The container is a **fixed-height splitview**, not a scrolling column:
   it apportions the sidebar's height among the expanded panes (below),
   and each expanded pane's body is given a bounded height and **scrolls
@@ -2822,7 +2824,7 @@ switch.
 treatments the shell owns under §spec:capability-boundary: the active-tab underline reads
 from
 [`panelTitle.activeBorder`](https://code.visualstudio.com/api/references/theme-color#panel-colors)
-with the resolved foreground as fallback; pointer hover over an
+with `panelTitle.activeForeground` as fallback; pointer hover over an
 inactive tab tints the label to
 [`panelTitle.activeForeground`](https://code.visualstudio.com/api/references/theme-color#panel-colors)
 (the active-tab text colour) without painting a background overlay;
@@ -2877,7 +2879,7 @@ tracks per-button hover under Material.
 
 - A theme JSON that defines `panelTitle.activeBorder` renders the
   active-tab underline in that colour; a theme that omits it
-  falls back to the resolved foreground.
+  falls back to `panelTitle.activeForeground`.
 - Hovering an inactive tab tints its label to the active-tab
   text colour (`panelTitle.activeForeground`); the active tab
   is unchanged on hover.
@@ -3436,8 +3438,14 @@ compact sizing:
 
 - `MenuAnchor` / `SubmenuButton` / `MenuItemButton` / `MenuBar` — panel
   fill `menu.background`, label `menu.foreground`, hairline
-  `menu.border`, highlighted row `menu.selectionBackground` /
-  `menu.selectionForeground`, separator `menu.separatorBackground`. A
+  `menu.border` falling back to `editorWidget.border`, highlighted row
+  `list.hoverBackground` / `list.hoverForeground` (the label colour when
+  unset), separator `menu.separatorBackground`. These are the chains
+  upstream's `defaultMenuStyles` paints with
+  ([`defaultStyles.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/platform/theme/browser/defaultStyles.ts));
+  the registered `menu.selectionBackground` and
+  `menu.selectionForeground` keys are read by nothing upstream, so the
+  chrome ignores them too. A
   host's own `MenuBar` strip reads `menubar.*`, as the shell's does:
   Flutter routes a strip's top-level `SubmenuButton`s through the same
   `MenuButtonTheme` that carries popup-row styling, so the strip is

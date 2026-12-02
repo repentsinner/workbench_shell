@@ -246,9 +246,9 @@ void main() {
       expect(theme.sideBarSectionHeaderBorder, const Color(0xFF2B2B2B));
     });
 
-    test('sideBarSectionHeader tokens are null when omitted', () {
-      // Nullable like activityBar.border / sideBar.border: a theme that
-      // omits the key suppresses the corresponding paint.
+    test('sideBarSectionHeader tokens resolve registry defaults', () {
+      // theme.ts: the band is #808080 at 20%; the rule chains to
+      // contrastBorder, null outside high contrast, so no rule paints.
       final map = loader.parse('''
         {
           "name": "Minimal Dark",
@@ -257,7 +257,7 @@ void main() {
         }
         ''');
       final theme = WorkbenchTheme.fromVscodeColorMap(map);
-      expect(theme.sideBarSectionHeaderBackground, isNull);
+      expect(theme.sideBarSectionHeaderBackground, const Color(0x33808080));
       expect(theme.sideBarSectionHeaderBorder, isNull);
     });
 
@@ -476,7 +476,7 @@ void main() {
       expect(theme.inputOptionActiveBorder, const Color(0xFF007ACC));
       expect(
         theme.inputOptionActiveBackground,
-        const Color(0xFF007ACC).withValues(alpha: 0.25),
+        const Color(0xFF007ACC).withValues(alpha: 0.4),
       );
     });
   });
@@ -558,10 +558,8 @@ void main() {
   });
 
   group('WorkbenchTheme.tabBarIndicatorColor', () {
-    // Active-tab underline and the inline PanelTabBadge pill share
-    // VS Code's `panelTitle.activeBorder` token. Themes that omit it
-    // fall back to the resolved foreground so older themes still
-    // render a visible underline.
+    // Active-tab underline: VS Code's `panelTitle.activeBorder`, which
+    // theme.ts chains to panelTitle.activeForeground.
     test('resolves from panelTitle.activeBorder when defined', () {
       final map = loader.parse('''
         {
@@ -577,24 +575,25 @@ void main() {
       expect(theme.tabBarIndicatorColor, const Color(0xFF0078D4));
     });
 
-    test('falls back to foreground when panelTitle.activeBorder absent', () {
+    test('falls back to panelTitle.activeForeground when absent', () {
       final map = loader.parse('''
         {
           "name": "No Active Border",
           "type": "vs-dark",
           "colors": {
-            "foreground": "#CCCCCC"
+            "foreground": "#CCCCCC",
+            "panelTitle.activeForeground": "#E0E0E0"
           }
         }
         ''');
       final theme = WorkbenchTheme.fromVscodeColorMap(map);
-      expect(theme.tabBarIndicatorColor, theme.foreground);
-      expect(theme.tabBarIndicatorColor, const Color(0xFFCCCCCC));
+      expect(theme.tabBarIndicatorColor, theme.panelTitleActiveForeground);
+      expect(theme.tabBarIndicatorColor, const Color(0xFFE0E0E0));
     });
   });
 
   group('WorkbenchTheme notification tokens (§spec:notification-center)', () {
-    test('fall back to chrome neighbours when notifications.* omitted', () {
+    test('fall back to upstream chains when notifications.* omitted', () {
       final map = loader.parse('''
         {
           "name": "Dark Minimal",
@@ -603,13 +602,14 @@ void main() {
         }
         ''');
       final theme = WorkbenchTheme.fromVscodeColorMap(map);
-      // Card background falls back through input.background.
-      expect(theme.notificationBackground, theme.inputBackground);
-      // Border falls back to the panel border (translucent grey).
-      expect(theme.notificationBorder, theme.panelBorder);
-      // Foreground/close colors mirror the chrome semantics.
+      // Card background falls back through editorWidget.background.
+      expect(theme.notificationBackground, const Color(0xFF252526));
+      // widget.border is null outside high contrast: no outline.
+      expect(theme.notificationBorder, const Color(0x00000000));
+      // Foreground falls back through editorWidget.foreground; the close
+      // glyph inherits it.
       expect(theme.notificationForeground, theme.foreground);
-      expect(theme.notificationCloseForeground, theme.descriptionForeground);
+      expect(theme.notificationCloseForeground, theme.notificationForeground);
       // Action button reuses the chrome button accent chain.
       expect(theme.notificationActionBackground, theme.buttonBackground);
       expect(theme.notificationActionForeground, theme.buttonForeground);
@@ -617,9 +617,8 @@ void main() {
         theme.notificationActionHoverBackground,
         theme.buttonHoverBackground,
       );
-      // Progress fill uses the focus accent when progressBar.background
-      // is unset.
-      expect(theme.notificationProgressFill, theme.focusBorder);
+      // progressBar.background registers #0E70C0.
+      expect(theme.notificationProgressFill, const Color(0xFF0E70C0));
     });
 
     test('honour explicit notifications.* tokens when present', () {
@@ -631,18 +630,23 @@ void main() {
             "notifications.background": "#112233",
             "notifications.border": "#445566",
             "notifications.foreground": "#778899",
-            "notificationCenter.foreground": "#AABBCC",
+            "notificationToast.border": "#AABBCC",
             "notificationCenterHeader.background": "#DDEEFF",
+            "button.background": "#202122",
             "progressBar.background": "#101010"
           }
         }
         ''');
       final theme = WorkbenchTheme.fromVscodeColorMap(map);
       expect(theme.notificationBackground, const Color(0xFF112233));
-      expect(theme.notificationBorder, const Color(0xFF445566));
+      expect(theme.notificationBorder, const Color(0xFFAABBCC));
+      expect(
+        theme.notificationProgressTrack,
+        const Color(0xFF445566).withValues(alpha: 0.3),
+      );
       expect(theme.notificationForeground, const Color(0xFF778899));
-      expect(theme.notificationCloseForeground, const Color(0xFFAABBCC));
-      expect(theme.notificationActionBackground, const Color(0xFFDDEEFF));
+      expect(theme.notificationCloseForeground, const Color(0xFF778899));
+      expect(theme.notificationActionBackground, const Color(0xFF202122));
       expect(theme.notificationProgressFill, const Color(0xFF101010));
     });
 
@@ -670,14 +674,16 @@ void main() {
 
     test('progress track is a translucent modulation of the border', () {
       final theme = WorkbenchTheme.fromVscodeColorMap(
-        const VscodeColorMap(name: 'X', baseType: 'vs-dark', colors: {}),
+        const VscodeColorMap(
+          name: 'X',
+          baseType: 'vs-dark',
+          colors: {'notifications.border': Color(0xFF2B2B2B)},
+        ),
       );
-      // Track is dimmer than the border (alpha 0.3 fallback chain) —
-      // the panel-border default has 0x59 alpha (~0.349); track
-      // multiplies by 0.3 to 0x1A (~0.105).
+      // The track reads notifications.border at 30% as a recessed channel.
       expect(
-        theme.notificationProgressTrack.a,
-        lessThan(theme.notificationBorder.a),
+        theme.notificationProgressTrack,
+        const Color(0xFF2B2B2B).withValues(alpha: 0.3),
       );
     });
   });
@@ -944,24 +950,23 @@ void main() {
 
   group('WorkbenchTheme popup menu tokens (§spec:chrome-material-theming)', () {
     // Upstream registry, source-verified against
-    // src/vs/platform/theme/common/colors/menuColors.ts: menu.background
-    // defaults to dropdown.background, menu.foreground to
-    // dropdown.foreground, menu.selectionBackground and
-    // menu.selectionForeground to the list active-selection pair,
-    // menu.separatorBackground to transparent(foreground, 0.2), and
-    // menu.border / menu.selectionBorder to null outside high contrast.
+    // src/vs/platform/theme/common/colors/menuColors.ts and the
+    // `defaultMenuStyles` that paint menus (defaultStyles.ts):
+    // menu.background defaults to dropdown.background, menu.foreground to
+    // dropdown.foreground, the highlighted row to list.hoverBackground /
+    // list.hoverForeground, menu.separatorBackground to
+    // transparent(foreground, 0.2), the panel border to
+    // `menu.border ?? editorWidget.border`, and menu.selectionBorder to
+    // null outside high contrast.
     test('fall back to their upstream defaults when menu.* omitted', () {
       final theme = WorkbenchTheme.fromVscodeColorMap(
         const VscodeColorMap(name: 'X', baseType: 'vs-dark', colors: {}),
       );
       expect(theme.menuBackground, theme.dropdownBackground);
       expect(theme.menuForeground, const Color(0xFFF0F0F0));
-      expect(theme.menuBorder, isNull);
-      expect(
-        theme.menuSelectionBackground,
-        theme.listActiveSelectionBackground,
-      );
-      expect(theme.menuSelectionForeground, const Color(0xFFFFFFFF));
+      expect(theme.menuBorder, theme.foreground.withValues(alpha: 0.2));
+      expect(theme.menuSelectionBackground, theme.listHoverBackground);
+      expect(theme.menuSelectionForeground, theme.menuForeground);
       expect(theme.menuSelectionBorder, isNull);
       expect(
         theme.menuSeparatorBackground,
@@ -984,8 +989,8 @@ void main() {
           "colors": {
             "dropdown.background": "#101112",
             "dropdown.foreground": "#131415",
-            "list.activeSelectionBackground": "#161718",
-            "list.activeSelectionForeground": "#191A1B"
+            "list.hoverBackground": "#161718",
+            "list.hoverForeground": "#191A1B"
           }
         }
         ''');
@@ -1017,8 +1022,10 @@ void main() {
       expect(theme.menuBackground, const Color(0xFF1F1F1F));
       expect(theme.menuForeground, const Color(0xFFCCCCCC));
       expect(theme.menuBorder, const Color(0xFF454545));
-      expect(theme.menuSelectionBackground, const Color(0xFF0078D4));
-      expect(theme.menuSelectionForeground, const Color(0xFFFFFFFF));
+      // menu.selection* are registered but unread upstream: the row keeps
+      // the list hover pair.
+      expect(theme.menuSelectionBackground, theme.listHoverBackground);
+      expect(theme.menuSelectionForeground, const Color(0xFFCCCCCC));
       expect(theme.menuSelectionBorder, const Color(0xFF00FF00));
       expect(theme.menuSeparatorBackground, const Color(0xFF2A2B2C));
     });
@@ -2129,6 +2136,270 @@ void main() {
         expect(changed.hashCode, isNot(base.hashCode));
         expect(base.lerp(changed, 1), changed);
       }
+    });
+  });
+
+  // Registry chains from VS Code 1.148.0 (§spec:theming). Each case builds
+  // a minimal colour map that omits the key under test, so the theme
+  // resolves the registered fallback rather than a theme-supplied value.
+  group('WorkbenchTheme registry fallback chains', () {
+    WorkbenchTheme build(
+      String baseType, [
+      Map<String, Color> colors = const {},
+    ]) => WorkbenchTheme.fromVscodeColorMap(
+      VscodeColorMap(name: 'T', baseType: baseType, colors: colors),
+    );
+    WorkbenchTheme dark([Map<String, Color> colors = const {}]) =>
+        build('vs-dark', colors);
+    WorkbenchTheme light([Map<String, Color> colors = const {}]) =>
+        build('vs', colors);
+    // VS Code's Color.lighten / Color.darken scale HSL lightness.
+    Color lighten(Color c, double f) {
+      final hsl = HSLColor.fromColor(c);
+      return hsl.withLightness((hsl.lightness * (1 + f)).clamp(0, 1)).toColor();
+    }
+
+    Color darken(Color c, double f) {
+      final hsl = HSLColor.fromColor(c);
+      return hsl.withLightness((hsl.lightness * (1 - f)).clamp(0, 1)).toColor();
+    }
+
+    const red = Color(0xFFFF0000);
+    const green = Color(0xFF00FF00);
+    const blue = Color(0xFF0000FF);
+    const transparent = Color(0x00000000);
+
+    test('focusBorder defaults to #007FD4 dark and #0090F1 light', () {
+      expect(dark().focusBorder, const Color(0xFF007FD4));
+      expect(light().focusBorder, const Color(0xFF0090F1));
+      expect(dark().sashHoverBorder, const Color(0xFF007FD4));
+    });
+
+    test('errorForeground defaults to #F48771 dark and #A1260D light', () {
+      expect(dark().errorForeground, const Color(0xFFF48771));
+      expect(light().errorForeground, const Color(0xFFA1260D));
+    });
+
+    test('warning, info and success resolve their registry defaults', () {
+      expect(dark().warningForeground, const Color(0xFFCCA700));
+      expect(light().warningForeground, const Color(0xFFBF8803));
+      expect(dark().infoForeground, const Color(0xFF59A4F9));
+      expect(light().infoForeground, const Color(0xFF0063D3));
+      expect(dark().successForeground, const Color(0xFF73C991));
+      expect(light().successForeground, const Color(0xFF73C991));
+    });
+
+    test('textLink.foreground defaults to #3794FF dark and #006AB1 light', () {
+      expect(dark().accentForeground, const Color(0xFF3794FF));
+      expect(light().accentForeground, const Color(0xFF006AB1));
+    });
+
+    test('progressBar.background defaults to #0E70C0, not focusBorder', () {
+      expect(
+        dark({'focusBorder': red}).notificationProgressFill,
+        const Color(0xFF0E70C0),
+      );
+      expect(light().notificationProgressFill, const Color(0xFF0E70C0));
+    });
+
+    test('panelTitle.* chain from the registered active foreground', () {
+      const darkActive = Color(0xFFE7E7E7);
+      const lightActive = Color(0xFF424242);
+      final d = dark({'foreground': red});
+      expect(d.panelTitleActiveForeground, darkActive);
+      expect(d.tabBarLabelColor, darkActive);
+      expect(d.panelTitleInactiveForeground, darkActive.withValues(alpha: 0.6));
+      expect(d.tabBarUnselectedLabelColor, darkActive.withValues(alpha: 0.6));
+      expect(d.tabBarIndicatorColor, darkActive);
+      final l = light();
+      expect(l.panelTitleActiveForeground, lightActive);
+      expect(
+        l.panelTitleInactiveForeground,
+        lightActive.withValues(alpha: 0.75),
+      );
+      expect(l.tabBarIndicatorColor, lightActive);
+      // A theme that sets only the active foreground drives the other two.
+      final themed = dark({'panelTitle.activeForeground': green});
+      expect(themed.panelTitleInactiveForeground, green.withValues(alpha: 0.6));
+      expect(themed.tabBarUnselectedLabelColor, green.withValues(alpha: 0.6));
+      expect(themed.tabBarIndicatorColor, green);
+    });
+
+    test('badge.* resolve their own defaults, not activityBarBadge.*', () {
+      final colors = {
+        'activityBarBadge.background': red,
+        'activityBarBadge.foreground': green,
+      };
+      expect(dark(colors).badgeBackground, const Color(0xFF4D4D4D));
+      expect(dark(colors).badgeForeground, const Color(0xFFFFFFFF));
+      expect(light(colors).badgeBackground, const Color(0xFFC4C4C4));
+      expect(light(colors).badgeForeground, const Color(0xFF333333));
+    });
+
+    test('notification action buttons resolve button.*', () {
+      final theme = light({
+        'notificationCenterHeader.background': const Color(0xFFFFFFFF),
+        'button.background': blue,
+        'button.foreground': const Color(0xFFFFFFFF),
+      });
+      expect(theme.notificationActionBackground, blue);
+      expect(theme.notificationActionForeground, const Color(0xFFFFFFFF));
+      expect(theme.notificationActionHoverBackground, darken(blue, 0.2));
+    });
+
+    test('button.hoverBackground derives from button.background', () {
+      const fill = Color(0xFF336699);
+      expect(
+        dark({'button.background': fill}).buttonHoverBackground,
+        lighten(fill, 0.2),
+      );
+      expect(
+        light({'button.background': fill}).buttonHoverBackground,
+        darken(fill, 0.2),
+      );
+    });
+
+    test(
+      'notifications.background and foreground fall back to editorWidget.*',
+      () {
+        final theme = dark({
+          'input.background': red,
+          'editorWidget.background': green,
+          'editorWidget.foreground': blue,
+        });
+        expect(theme.notificationBackground, green);
+        expect(theme.notificationForeground, blue);
+        expect(dark().notificationBackground, const Color(0xFF252526));
+        expect(light().notificationBackground, const Color(0xFFF3F3F3));
+        expect(dark({'foreground': red}).notificationForeground, red);
+      },
+    );
+
+    test('notification close glyph inherits notifications.foreground', () {
+      final theme = dark({
+        'notificationCenter.foreground': red,
+        'notifications.foreground': green,
+      });
+      expect(theme.notificationCloseForeground, green);
+    });
+
+    test(
+      'notification card border resolves notificationToast.border, then widget.border',
+      () {
+        expect(dark({'widget.border': green}).notificationBorder, green);
+        expect(
+          dark({
+            'widget.border': green,
+            'notificationToast.border': blue,
+          }).notificationBorder,
+          blue,
+        );
+        // widget.border is null outside high contrast: no visible border.
+        expect(dark({'panel.border': red}).notificationBorder, transparent);
+      },
+    );
+
+    test(
+      'notifications.border falls back to notificationCenterHeader.background',
+      () {
+        final theme = dark({'notificationCenterHeader.background': green});
+        expect(theme.notificationProgressTrack, green.withValues(alpha: 0.3));
+        const widget = Color(0xFF404040);
+        expect(
+          dark({'editorWidget.background': widget}).notificationProgressTrack,
+          lighten(widget, 0.3).withValues(alpha: 0.3),
+        );
+        expect(
+          light({'editorWidget.background': widget}).notificationProgressTrack,
+          darken(widget, 0.05).withValues(alpha: 0.3),
+        );
+      },
+    );
+
+    test(
+      'menu row highlight resolves list.hover*, ignoring menu.selection*',
+      () {
+        final theme = dark({
+          'menu.selectionBackground': blue,
+          'menu.selectionForeground': red,
+          'list.hoverBackground': green,
+          'menu.foreground': const Color(0xFFCCCCCC),
+        });
+        expect(theme.menuSelectionBackground, green);
+        // list.hoverForeground is null: the row keeps the menu label colour.
+        expect(theme.menuSelectionForeground, const Color(0xFFCCCCCC));
+        expect(
+          dark({'list.hoverForeground': red}).menuSelectionForeground,
+          red,
+        );
+        expect(dark().menuSelectionBackground, const Color(0xFF2A2D2E));
+        expect(light().menuSelectionBackground, const Color(0xFFF0F0F0));
+      },
+    );
+
+    test('menu.border falls back to editorWidget.border', () {
+      expect(dark({'editorWidget.border': green}).menuBorder, green);
+      expect(dark({'foreground': red}).menuBorder, red.withValues(alpha: 0.2));
+      expect(
+        dark({'editorWidget.foreground': blue}).menuBorder,
+        blue.withValues(alpha: 0.2),
+      );
+    });
+
+    test(
+      'menubar.selectionBackground falls back to toolbar.hoverBackground',
+      () {
+        expect(
+          dark({
+            'list.hoverBackground': red,
+            'toolbar.hoverBackground': green,
+          }).menuBarHoverBackground,
+          green,
+        );
+        expect(dark().menuBarHoverBackground, const Color(0x505A5D5E));
+      },
+    );
+
+    test('titleBar.border is null outside high contrast', () {
+      expect(dark({'panel.border': red}).menuBarBorder, transparent);
+    });
+
+    test('sideBarSectionHeader.* resolve their registry defaults', () {
+      expect(dark().sideBarSectionHeaderBackground, const Color(0x33808080));
+      expect(light().sideBarSectionHeaderBackground, const Color(0x33808080));
+      expect(dark().sideBarSectionHeaderBorder, isNull);
+      expect(dark({'contrastBorder': green}).sideBarSectionHeaderBorder, green);
+    });
+
+    test('editorGroup.dropBackground light default is #2677CB at 0.18', () {
+      expect(
+        light().sideBarDropBackground,
+        const Color(0xFF2677CB).withValues(alpha: 0.18),
+      );
+    });
+
+    test('input.placeholderForeground is foreground at 0.5', () {
+      expect(
+        dark({
+          'foreground': red,
+          'descriptionForeground': green,
+        }).inputPlaceholderForeground,
+        red.withValues(alpha: 0.5),
+      );
+    });
+
+    test('inputOption.active* resolve their registry defaults', () {
+      final d = dark({'focusBorder': green});
+      expect(d.inputOptionActiveBackground, green.withValues(alpha: 0.4));
+      expect(d.inputOptionActiveBorder, const Color(0xFF007ACC));
+      final l = light({'focusBorder': green});
+      expect(l.inputOptionActiveBackground, green.withValues(alpha: 0.2));
+      expect(l.inputOptionActiveBorder, const Color(0xFF007ACC));
+    });
+
+    test('button.border falls back to contrastBorder', () {
+      expect(dark({'contrastBorder': green}).buttonBorder, green);
+      expect(dark().buttonBorder, transparent);
     });
   });
 }
