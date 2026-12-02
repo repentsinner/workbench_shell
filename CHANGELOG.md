@@ -1,3 +1,17 @@
+# [1.5.0](https://github.com/repentsinner/workbench_shell/compare/v1.4.0...v1.5.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* **layout:** close the compact gutter and re-inset the status bar ([20d3d78](https://github.com/repentsinner/workbench_shell/commit/20d3d78eaf4eec1c9e78f17ee79188aed4dc7fe7))
+* **theme:** refresh bundled themes to VS Code 1.148.0 ([04627ff](https://github.com/repentsinner/workbench_shell/commit/04627ffa38441ebee255d6ccaab41384806974a0))
+
+
+### Features
+
+* **editor:** render editor tabs in the connected style ([5cb712b](https://github.com/repentsinner/workbench_shell/commit/5cb712b4650a7762e79da33445306c91e1b3787d))
+* **panel:** render panel tabs in the connected style ([168dde7](https://github.com/repentsinner/workbench_shell/commit/168dde7ab90fce4dc47d99d481bab45c2738b337))
+
 # [1.4.0](https://github.com/repentsinner/workbench_shell/compare/v1.3.1...v1.4.0) (2026-11-30)
 
 
