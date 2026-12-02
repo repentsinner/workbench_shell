@@ -1,3 +1,10 @@
+# [1.6.0](https://github.com/repentsinner/workbench_shell/compare/v1.5.0...v1.6.0) (2026-12-02)
+
+
+### Features
+
+* **icons:** draw shell chrome with VS Code Codicons ([ff05da2](https://github.com/repentsinner/workbench_shell/commit/ff05da211fac5e217e0db8c61905e6c43044e390))
+
 # [1.5.0](https://github.com/repentsinner/workbench_shell/compare/v1.4.0...v1.5.0) (2026-12-02)
 
 
