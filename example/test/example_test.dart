@@ -1006,19 +1006,24 @@ void main() {
   // value and feeds the shell's controlled layoutDensity property, which
   // reframes every card. Driving the intent proves the menu→action→host→shell
   // wiring both ways.
-  testWidgets('Density intent closes the gaps between the workbench cards and '
-      'reopens them', (tester) async {
+  testWidgets('Density intent closes the workbench gutters and reopens them', (
+    tester,
+  ) async {
     await tester.pumpWidget(const WorkbenchExampleApp());
     await tester.pumpAndSettle();
 
-    // The panel card's own allocation is fixed, so closing the gap it leads
-    // with toward the editor above shows up as its content reaching further
-    // up — by the gap, plus the hairline that edge also cedes, since the editor
-    // above draws the seam once the two meet. Its bottom faces the status bar —
-    // the cluster perimeter — and so does not move at all.
-    Rect panel() => tester.getRect(find.byType(WorkbenchTabbedPanel));
+    // The panel's bottom faces the status bar, the cluster perimeter. Its card
+    // holds the perimeter gutter clear of the bar at the default density and
+    // meets it at compact, keeping only the hairline it draws on that edge.
+    double gutter() =>
+        tester.getRect(find.byType(WorkbenchStatusBar)).top -
+        tester.getRect(find.byType(WorkbenchTabbedPanel)).bottom;
 
-    final standard = panel();
+    const stroke = WorkbenchLayoutConstants.strokeThickness;
+    expect(
+      gutter(),
+      closeTo(WorkbenchLayoutConstants.floatingCardPerimeter + stroke, 0.001),
+    );
 
     final context = tester.element(find.byType(WorkbenchLayout));
     Actions.invoke(
@@ -1026,22 +1031,17 @@ void main() {
       const SetLayoutDensityIntent(WorkbenchLayoutDensity.compact),
     );
     await tester.pumpAndSettle();
-    expect(
-      standard.top - panel().top,
-      closeTo(
-        WorkbenchLayoutConstants.floatingCardGap +
-            WorkbenchLayoutConstants.strokeThickness,
-        0.001,
-      ),
-    );
-    expect(panel().bottom, closeTo(standard.bottom, 0.001));
+    expect(gutter(), closeTo(stroke, 0.001));
 
     Actions.invoke(
       context,
       const SetLayoutDensityIntent(WorkbenchLayoutDensity.standard),
     );
     await tester.pumpAndSettle();
-    expect(panel().top, closeTo(standard.top, 0.001));
+    expect(
+      gutter(),
+      closeTo(WorkbenchLayoutConstants.floatingCardPerimeter + stroke, 0.001),
+    );
   });
 
   testWidgets('Modern UI intent returns the workbench to base VS Code chrome '

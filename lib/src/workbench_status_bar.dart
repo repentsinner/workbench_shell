@@ -36,6 +36,16 @@ class WorkbenchStatusBar extends StatelessWidget {
     // (§spec:modern-ui-surfaces). The token stays on [WorkbenchTheme] either
     // way — it is registered upstream and a host may read it.
     final modernUI = WorkbenchSurfaceTreatment.of(context);
+    final density = WorkbenchSurfaceTreatment.densityOf(context);
+    final edgePadding = WorkbenchSurfaceTreatment.statusBarEdgeItemPaddingFor(
+      modernUI,
+      density,
+    );
+    // The first leading and last trailing items own the edge inset under the
+    // treatment, so their fill starts at the part inset.
+    Widget edge(Widget item) => edgePadding == null
+        ? item
+        : _StatusBarEdgeItem(padding: edgePadding, child: item);
     return Container(
       // `statusbarPart.ts` reports HEIGHT + floatingBottomPadding as the height
       // the workbench reserves, so the bar keeps its 22px of content and gains
@@ -43,15 +53,22 @@ class WorkbenchStatusBar extends StatelessWidget {
       // with their perimeter gutter (§spec:modern-ui-surfaces).
       height: WorkbenchSurfaceTreatment.statusBarHeight(context),
       // A rail inside the cluster, not a card: no border or radius of its own,
-      // but `floatingPanels.css` and `statusBar.css` inset its content.
-      padding: WorkbenchSurfaceTreatment.statusBarInsetFor(modernUI),
+      // but `floatingPanels.css` insets its content.
+      padding: WorkbenchSurfaceTreatment.statusBarInsetFor(modernUI, density),
       decoration: BoxDecoration(
         color: theme.statusBarBackground,
         border: modernUI
             ? null
             : Border(top: BorderSide(color: theme.statusBarBorder)),
       ),
-      child: Row(children: [...leading, const Spacer(), ...trailing]),
+      child: Row(
+        children: [
+          for (final (i, item) in leading.indexed) i == 0 ? edge(item) : item,
+          const Spacer(),
+          for (final (i, item) in trailing.indexed)
+            i == trailing.length - 1 ? edge(item) : item,
+        ],
+      ),
     );
   }
 }
@@ -77,9 +94,7 @@ class WorkbenchStatusBarItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: WorkbenchLayoutConstants.spacingSize80,
-      ),
+      padding: _StatusBarEdgeItem.paddingOf(context),
       child: _StatusBarLabel(
         icon: icon,
         label: label,
@@ -114,9 +129,7 @@ class WorkbenchStatusBarAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final child = Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: WorkbenchLayoutConstants.spacingSize80,
-      ),
+      padding: _StatusBarEdgeItem.paddingOf(context),
       child: _StatusBarLabel(
         icon: icon,
         label: label,
@@ -169,9 +182,7 @@ class WorkbenchStatusBarProblemsItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final child = Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: WorkbenchLayoutConstants.spacingSize80,
-      ),
+      padding: _StatusBarEdgeItem.paddingOf(context),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -195,6 +206,30 @@ class WorkbenchStatusBarProblemsItem extends StatelessWidget {
       child: _StatusBarInk(onTap: onTap, child: child),
     );
   }
+}
+
+/// Marks a status bar item as the bar's first leading or last trailing item,
+/// which takes [padding] in place of the shell's own item padding
+/// (§spec:modern-ui-surfaces).
+class _StatusBarEdgeItem extends InheritedWidget {
+  final EdgeInsets padding;
+
+  const _StatusBarEdgeItem({required this.padding, required super.child});
+
+  static const _itemPadding = EdgeInsets.symmetric(
+    horizontal: WorkbenchLayoutConstants.spacingSize80,
+  );
+
+  /// The padding a status bar item at [context] insets its content by.
+  static EdgeInsets paddingOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_StatusBarEdgeItem>()
+          ?.padding ??
+      _itemPadding;
+
+  @override
+  bool updateShouldNotify(_StatusBarEdgeItem oldWidget) =>
+      oldWidget.padding != padding;
 }
 
 /// The ink response behind a tappable status bar item.
