@@ -2131,4 +2131,42 @@ void main() {
       }
     });
   });
+
+  group('WorkbenchTheme activity bar active border (§spec:workbench-layout)', () {
+    WorkbenchTheme parse(String type, String colors) =>
+        WorkbenchTheme.fromVscodeColorMap(
+          loader.parse('{"name": "X", "type": "$type", "colors": {$colors}}'),
+        );
+
+    test('reads activityBar.activeBorder, falling back to the foreground', () {
+      // theme.ts: registerColor('activityBar.activeBorder',
+      // { dark: ACTIVITY_BAR_FOREGROUND, light: ACTIVITY_BAR_FOREGROUND, … }).
+      expect(
+        parse(
+          'vs-dark',
+          '"activityBar.activeBorder": "#0078D4", '
+              '"activityBar.foreground": "#D7D7D7"',
+        ).activityBarActiveBorder,
+        const Color(0xFF0078D4),
+      );
+      final plain = parse('vs-dark', '"activityBar.foreground": "#D7D7D7"');
+      expect(plain.activityBarActiveBorder, const Color(0xFFD7D7D7));
+    });
+
+    test('a hand-built theme derives it from the foreground', () {
+      final base = parse('vs-dark', '"activityBar.foreground": "#D7D7D7"');
+      final rebuilt = base.copyWith();
+      expect(rebuilt.activityBarActiveBorder, base.activityBarActiveBorder);
+    });
+
+    test('copyWith, lerp and equality carry the token', () {
+      final base = parse('vs-dark', '');
+      const red = Color(0xFFFF0000);
+      final changed = base.copyWith(activityBarActiveBorder: red);
+      expect(changed.activityBarActiveBorder, red);
+      expect(changed, isNot(base));
+      expect(changed.hashCode, isNot(base.hashCode));
+      expect(base.lerp(changed, 1), changed);
+    });
+  });
 }

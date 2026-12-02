@@ -129,9 +129,11 @@ class WorkbenchLayoutConstants {
 
   // ==================== SHELL CHROME GEOMETRY ====================
 
-  /// Activity bar icon optical size (30px for Material Symbols at
-  /// 48px bar width).
-  static const double iconActivityBar = 30.0;
+  /// Activity bar icon size. VS Code `activityaction.css`:
+  /// `.action-label.codicon { font-size: var(--activity-bar-icon-size, 24px) }`.
+  /// Nothing sets the variable, so the base bar and the Modern UI rail both
+  /// draw 24px.
+  static const double iconActivityBar = 24.0;
 
   /// Status bar icon size (17px — between iconMd and iconLg for
   /// optical balance in the 22px-tall status bar).

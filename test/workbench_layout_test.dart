@@ -2011,8 +2011,64 @@ void main() {
       );
       final band = panelBand(tester);
       final layout = layoutRect(tester);
-      expect(band.left, closeTo(layout.left, 1));
+      // The activity bar is its own grid column beside the band, so it runs
+      // full height past the panel (`layout.ts` arrangeMiddleSectionNodes);
+      // only the side bars lift into the band.
+      expect(
+        band.left,
+        closeTo(layout.left + WorkbenchLayoutConstants.activityBarWidth, 1),
+      );
       expect(band.right, closeTo(layout.right, 1));
+      expect(
+        tester.getRect(find.byIcon(Symbols.settings_rounded)).top,
+        greaterThan(band.top),
+      );
+    });
+
+    testWidgets('justify: the activity bar runs full height on the right edge '
+        'too', (tester) async {
+      await tester.pumpWidget(
+        _buildApp(
+          sidebarPosition: WorkbenchSidebarPosition.right,
+          onSidebarPositionChanged: (_) {},
+          panelAlignment: WorkbenchPanelAlignment.justify,
+          onPanelAlignmentChanged: (_) {},
+        ),
+      );
+      final band = panelBand(tester);
+      final layout = layoutRect(tester);
+      expect(band.left, closeTo(layout.left, 1));
+      expect(
+        band.right,
+        closeTo(layout.right - WorkbenchLayoutConstants.activityBarWidth, 1),
+      );
+      expect(
+        tester.getRect(find.byIcon(Symbols.settings_rounded)).top,
+        greaterThan(band.top),
+      );
+    });
+
+    testWidgets('justify without the treatment keeps the base bar full '
+        'height', (tester) async {
+      await tester.pumpWidget(
+        _buildApp(
+          initialModernUI: false,
+          panelAlignment: WorkbenchPanelAlignment.justify,
+          onPanelAlignmentChanged: (_) {},
+        ),
+      );
+      final band = panelBand(tester);
+      expect(
+        band.left,
+        closeTo(
+          layoutRect(tester).left + WorkbenchLayoutConstants.activityBarWidth,
+          1,
+        ),
+      );
+      expect(
+        tester.getRect(find.byIcon(Symbols.settings_rounded)).top,
+        greaterThan(band.top),
+      );
     });
 
     testWidgets('left: the panel abuts the left side bar and spans to the right '
@@ -2047,9 +2103,13 @@ void main() {
       );
       final band = panelBand(tester);
       final layout = layoutRect(tester);
-      // Left/primary bar stops at the panel top → band reaches the left edge;
-      // the right/secondary bar runs full height → band stops short of right.
-      expect(band.left, closeTo(layout.left, 1));
+      // The primary side bar stops at the panel top, so the band reaches the
+      // activity bar, which keeps its full-height column; the right/secondary
+      // bar runs full height → band stops short of right.
+      expect(
+        band.left,
+        closeTo(layout.left + WorkbenchLayoutConstants.activityBarWidth, 1),
+      );
       expect(band.right, lessThan(layout.right - 1));
     });
 
@@ -2083,7 +2143,13 @@ void main() {
       await tester.pumpAndSettle();
       final justifyWidth = panelBand(tester).width;
       expect(justifyWidth, greaterThan(centerWidth));
-      expect(justifyWidth, closeTo(layoutRect(tester).width, 1));
+      expect(
+        justifyWidth,
+        closeTo(
+          layoutRect(tester).width - WorkbenchLayoutConstants.activityBarWidth,
+          1,
+        ),
+      );
     });
 
     testWidgets('asserts onPanelAlignmentChanged is required in controlled '
@@ -2959,6 +3025,38 @@ void main() {
       expect(tester.getRect(barFill).left, closeTo(barRect.left, 0.001));
     });
 
+    testWidgets('justify rounds the rail corner the side bar no longer '
+        'covers, and the panel keeps a gap from the rail', (tester) async {
+      // `floatingPanels.css`: with the panel justified, the rail stays full
+      // height and rounds the corner exposed beyond the attached side bar; the
+      // panel beneath the side bar leads with the inter-card gap.
+      await tester.pumpWidget(
+        _buildApp(
+          panelAlignment: WorkbenchPanelAlignment.justify,
+          onPanelAlignmentChanged: (_) {},
+        ),
+      );
+
+      final rail = cardRing(find.byIcon(Symbols.folder_rounded));
+      final radius =
+          (tester.widget<DecoratedBox>(rail).decoration as BoxDecoration)
+                  .borderRadius!
+              as BorderRadius;
+      const corner = Radius.circular(
+        WorkbenchLayoutConstants.floatingCardRadius,
+      );
+      expect(radius.bottomRight, corner);
+      expect(radius.topRight, Radius.zero);
+
+      final railRect = tester.getRect(rail);
+      final panel = tester.getRect(cardRing(find.text('Panel')));
+      expect(railRect.bottom, greaterThan(panel.bottom - 1));
+      expect(
+        panel.left - railRect.right,
+        closeTo(WorkbenchLayoutConstants.floatingCardGap, 0.001),
+      );
+    });
+
     testWidgets('the rail keeps its icons optically centred', (tester) async {
       await tester.pumpWidget(_buildApp());
 
@@ -3697,8 +3795,16 @@ void main() {
         'indicator', (tester) async {
       // The fixture theme leaves `activityBar.border` null, so the bar draws no
       // seam and an item measures the full allocation rather than the
-      // allocation less a hairline.
-      await tester.pumpWidget(_buildApp(initialModernUI: false));
+      // allocation less a hairline. The stripe paints `activityBar.activeBorder`
+      // (`activitybarPart.ts` theming participant), set apart from the
+      // foreground here so the test tells the two apart.
+      const activeBorder = Color(0xFF0078D4);
+      await tester.pumpWidget(
+        _buildApp(
+          initialModernUI: false,
+          theme: _testTheme.copyWith(activityBarActiveBorder: activeBorder),
+        ),
+      );
 
       Container itemOf(IconData icon) => tester.widget<Container>(
         find
@@ -3708,7 +3814,12 @@ void main() {
 
       final active = itemOf(Symbols.folder_rounded);
       final indicator = (active.decoration! as BoxDecoration).border! as Border;
-      expect(indicator.left.color, _testTheme.activityBarForeground);
+      expect(indicator.left.color, activeBorder);
+      // The icon draws at upstream's 24px (`activityaction.css`).
+      expect(
+        tester.widget<Icon>(find.byIcon(Symbols.folder_rounded)).size,
+        WorkbenchLayoutConstants.iconActivityBar,
+      );
       expect(
         indicator.left.width,
         WorkbenchLayoutConstants.activityBarIndicatorWidth,

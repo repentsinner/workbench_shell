@@ -118,6 +118,15 @@ void main() {
     },
   );
 
+  group('WorkbenchLayoutConstants activity bar', () {
+    test('iconActivityBar matches activityaction.css --activity-bar-icon-size '
+        '(24px)', () {
+      // `.action-label.codicon { font-size: var(--activity-bar-icon-size,
+      // 24px) }`; nothing sets the variable, so both treatments draw 24px.
+      expect(WorkbenchLayoutConstants.iconActivityBar, 24.0);
+    });
+  });
+
   group('WorkbenchLayoutConstants Modern UI surface treatment', () {
     // Pins the values VS Code 1.138.0 uses for the floating-card treatment
     // (SPEC §spec:modern-ui-surfaces). Each constant's doc comment cites the
