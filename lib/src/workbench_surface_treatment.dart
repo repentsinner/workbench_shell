@@ -92,13 +92,15 @@ class WorkbenchSurfaceTreatment extends InheritedWidget {
 
   /// The panel's composite title inset. `padding.css` gives it its own
   /// asymmetric pair — `.part.basepanel .composite.title` — rather than the
-  /// generic part inset the side bar heading takes; base VS Code falls through
-  /// to `part.css`'s 8px on both edges (§spec:modern-ui-surfaces).
+  /// generic part inset the side bar heading takes. `connectedPaneTabs.css`
+  /// then zeroes the leading side at equal specificity and later in the
+  /// cascade, so the first connected tab meets the card frame. Base VS Code
+  /// falls through to `part.css`'s 8px on both edges
+  /// (§spec:modern-ui-surfaces).
   static EdgeInsets panelTitleInsetFor(bool modernUI) =>
       modernUI ? _modernPanelTitleInset : _basePartTitleInset;
 
   static const _modernPanelTitleInset = EdgeInsets.only(
-    left: WorkbenchLayoutConstants.spacingSize20,
     right: WorkbenchLayoutConstants.spacingSize40,
   );
 

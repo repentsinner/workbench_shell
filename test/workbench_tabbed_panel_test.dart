@@ -3,7 +3,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench_shell/src/connected_tab_indicator.dart';
 import 'package:workbench_shell/src/workbench_surface_treatment.dart';
+import 'package:workbench_shell/src/workbench_tabbed_panel.dart';
 import 'package:workbench_shell/workbench_shell.dart';
 
 import 'test_theme.dart';
@@ -49,9 +51,9 @@ void main() {
     testWidgets('insets the tab strip at the composite-title tier', (
       tester,
     ) async {
-      // `padding.css`: `.part.basepanel .composite.title` takes size20 on its
-      // leading edge and size40 on its trailing one
-      // (§spec:modern-ui-surfaces).
+      // `padding.css`: `.part.basepanel .composite.title` takes size40 on its
+      // trailing edge. `connectedPaneTabs.css` zeroes the leading one, so the
+      // first tab meets the card (§spec:modern-ui-surfaces).
       await tester.pumpWidget(
         wrapWithTheme(
           SizedBox(
@@ -65,10 +67,7 @@ void main() {
 
       final strip = tester.getRect(find.byType(TabBar));
       final part = tester.getRect(find.byType(WorkbenchTabbedPanel));
-      expect(
-        strip.left - part.left,
-        closeTo(WorkbenchLayoutConstants.spacingSize20, 0.001),
-      );
+      expect(strip.left - part.left, closeTo(0, 0.001));
       final close = tester.getRect(find.byType(IconButton));
       expect(
         part.right - close.right,
@@ -284,11 +283,11 @@ void main() {
         testWorkbenchTheme.tabBarUnselectedLabelColor,
       );
       expect(tabBar.dividerColor, testWorkbenchTheme.tabBarDividerColor);
-      // The treatment marks the active tab with a filled rounded target
+      // The treatment opens the active tab into the panel as a connected cap
       // (§spec:modern-ui-surfaces); base VS Code keeps the underline.
-      final indicator = tabBar.indicator! as BoxDecoration;
-      expect(indicator.color, testWorkbenchTheme.panelTabActiveBackground);
-      expect(indicator.borderRadius, WorkbenchLayoutConstants.controlsRadius);
+      final indicator = tabBar.indicator! as ConnectedTabIndicator;
+      expect(indicator.fill, testWorkbenchTheme.panelBackground);
+      expect(indicator.stroke, testWorkbenchTheme.modernPanelBorder);
     });
 
     testWidgets('the base treatment keeps the underline indicator', (
@@ -640,6 +639,12 @@ void main() {
           label: 'Output',
           contentBuilder: (_) => const Text('content-b'),
         ),
+      if (count > 2)
+        WorkbenchPanelTab(
+          id: 'c',
+          label: 'Terminal',
+          contentBuilder: (_) => const Text('content-c'),
+        ),
     ];
 
     TextStyle labelStyle(WidgetTester tester) =>
@@ -649,6 +654,7 @@ void main() {
       WidgetTester tester, {
       bool modernUI = true,
       int tabCount = 1,
+      String? initialTabId,
     }) => tester.pumpWidget(
       wrapWithTheme(
         modernUI: modernUI,
@@ -657,6 +663,7 @@ void main() {
           height: 300,
           child: WorkbenchTabbedPanel(
             tabs: canonTabs(count: tabCount),
+            initialTabId: initialTabId,
             onTogglePanel: () {},
           ),
         ),
@@ -675,20 +682,93 @@ void main() {
       expect(labelStyle(tester).fontSize, 13);
     });
 
-    testWidgets('the active tab indicator is a centred pill', (tester) async {
+    testWidgets('the active cap spans the whole tab', (tester) async {
       await pumpPanel(tester);
       final bar = tester.widget<TabBar>(find.byType(TabBar));
-      final inset = bar.indicatorPadding.resolve(TextDirection.ltr);
-      // `tabs.css` sizes the indicator to spacing.size240 and anchors it to the
-      // item's middle, inset spacing.size20 from each end.
-      expect(inset.left, WorkbenchLayoutConstants.panelTabIndicatorInset);
-      expect(inset.right, WorkbenchLayoutConstants.panelTabIndicatorInset);
+      // `connectedPaneTabs.css` pins the checked item's indicator to all four
+      // edges of the item, which fills the header band.
+      expect(bar.indicatorPadding, EdgeInsets.zero);
+      expect(bar.indicatorSize, TabBarIndicatorSize.tab);
+      final indicator = bar.indicator! as ConnectedTabIndicator;
       expect(
-        WorkbenchLayoutConstants.modernPartTitleHeight -
-            inset.top -
-            inset.bottom,
-        WorkbenchLayoutConstants.panelTabIndicatorHeight,
+        indicator.capRadius,
+        WorkbenchLayoutConstants.connectedTabCapRadius,
       );
+      expect(
+        indicator.shoulderRadius,
+        WorkbenchLayoutConstants.connectedTabShoulderRadius,
+      );
+    });
+
+    testWidgets('the strip paints its own fill and a separator below it', (
+      tester,
+    ) async {
+      await pumpPanel(tester);
+      final band = tester.getRect(_stripBand());
+      // `connectedPaneTabs.css` fills `.title.has-composite-bar` with the
+      // connected strip colour and draws the separator as a 1px inset shadow
+      // along its bottom edge.
+      expect(
+        find.byKey(connectedTabStripKey),
+        paints
+          ..rect(
+            rect: Offset.zero & band.size,
+            color: testWorkbenchTheme.connectedTabStripBackground,
+          )
+          ..rect(
+            rect: Rect.fromLTWH(
+              0,
+              band.height - WorkbenchLayoutConstants.strokeThickness,
+              band.width,
+              WorkbenchLayoutConstants.strokeThickness,
+            ),
+            color: testWorkbenchTheme.modernPanelBorder,
+          ),
+      );
+    });
+
+    testWidgets('the first tab meets the card edge', (tester) async {
+      await pumpPanel(tester, tabCount: 2);
+      // `connectedPaneTabs.css` zeroes the strip's leading padding, so the
+      // first cap's fill runs to the frame.
+      expect(
+        tester.getRect(find.byType(Tab).first).left,
+        tester.getRect(_stripBand()).left,
+      );
+    });
+
+    testWidgets('a divider separates two adjacent inactive tabs', (
+      tester,
+    ) async {
+      // `connectedPaneTabs.css` shows `.tab-divider` on an unchecked item that
+      // follows another unchecked item: a 1px by spacing.size160 rule,
+      // centred on the item's leading edge.
+      await pumpPanel(tester, tabCount: 3);
+      expect(find.byKey(panelTabDividerKey), findsOneWidget);
+      final divider = tester.getRect(find.byKey(panelTabDividerKey));
+      final third = tester.getRect(find.byType(Tab).at(2));
+      expect(divider.left, third.left);
+      expect(divider.width, WorkbenchLayoutConstants.strokeThickness);
+      expect(divider.height, WorkbenchLayoutConstants.paneTabDividerHeight);
+      expect(divider.center.dy, third.center.dy);
+      final box = tester.widget<ColoredBox>(
+        find.descendant(
+          of: find.byKey(panelTabDividerKey),
+          matching: find.byType(ColoredBox),
+        ),
+      );
+      expect(box.color, testWorkbenchTheme.tabDivider);
+    });
+
+    testWidgets('no divider touches the active tab', (tester) async {
+      await pumpPanel(tester, tabCount: 3, initialTabId: 'b');
+      await tester.pump();
+      expect(find.byKey(panelTabDividerKey), findsNothing);
+    });
+
+    testWidgets('the base treatment draws no divider', (tester) async {
+      await pumpPanel(tester, tabCount: 3, modernUI: false);
+      expect(find.byKey(panelTabDividerKey), findsNothing);
     });
 
     testWidgets('hovering an inactive tab fills the same shape', (
@@ -711,26 +791,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(hoverFill(), findsOneWidget);
 
-      // `tabs.css` paints one `.active-item-indicator` on `.checked` and on
-      // `:hover`, so the hover fill spans the tab's box less the indicator
-      // inset, exactly as the active pill does.
-      final bar = tester.widget<TabBar>(find.byType(TabBar));
-      final labelPadding = bar.labelPadding!.resolve(TextDirection.ltr);
-      final inset = bar.indicatorPadding.resolve(TextDirection.ltr);
+      // `connectedPaneTabs.css` restyles only the checked item's indicator,
+      // so a hovered inactive tab keeps `tabs.css`'s pill: spacing.size240
+      // tall on the item's middle, inset spacing.size20 from each end.
       final tab = tester.getRect(find.byType(Tab).at(1));
-      final tabBox = Rect.fromLTRB(
-        tab.left - labelPadding.left,
-        tester.getRect(_stripBand()).top,
-        tab.right + labelPadding.right,
-        tester.getRect(_stripBand()).bottom,
-      );
+      final band = tester.getRect(_stripBand());
+      const inset = WorkbenchLayoutConstants.panelTabIndicatorInset;
+      final top =
+          band.top +
+          (band.height - WorkbenchLayoutConstants.panelTabIndicatorHeight) / 2;
       expect(
         tester.getRect(hoverFill()),
         Rect.fromLTRB(
-          tabBox.left + inset.left,
-          tabBox.top + inset.top,
-          tabBox.right - inset.right,
-          tabBox.bottom - inset.bottom,
+          tab.left + inset,
+          top,
+          tab.right - inset,
+          top + WorkbenchLayoutConstants.panelTabIndicatorHeight,
         ),
       );
       // The indicator anchors to the item's middle, and so does the label.
@@ -758,12 +834,25 @@ void main() {
       expect(labels(), before);
     });
 
-    testWidgets('a tab pads its label by spacing.size100', (tester) async {
+    testWidgets('a tab pads its label by spacing.size160', (tester) async {
       await pumpPanel(tester, tabCount: 2);
-      // `tabs.css` `.action-item:not(.icon) { padding: 0 spacing.size100 }`,
-      // the same 10px `paneCompositePart.css` gives the base treatment.
+      // `connectedPaneTabs.css` `.action-item:not(.icon) { padding-inline:
+      // spacing.size160 }`, overriding `tabs.css`'s spacing.size100.
       final label = tester.getRect(find.text('Problems'));
       final next = tester.getRect(find.text('Output'));
+      expect(
+        next.left - label.right,
+        2 * WorkbenchLayoutConstants.connectedPaneTabPadding,
+      );
+    });
+
+    testWidgets('the base treatment pads its label by spacing.size100', (
+      tester,
+    ) async {
+      await pumpPanel(tester, tabCount: 2, modernUI: false);
+      // Base VS Code uppercases the label (§spec:chrome-typography-canon).
+      final label = tester.getRect(find.text('PROBLEMS'));
+      final next = tester.getRect(find.text('OUTPUT'));
       expect(
         next.left - label.right,
         2 * WorkbenchLayoutConstants.panelTabPadding,

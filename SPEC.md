@@ -1706,27 +1706,44 @@ The shell renders two treatments and picks one by the Modern UI flag
   `tab.border` divider on each trailing edge, the active tab in
   `tab.activeBackground` with `tab.activeBorderTop` and
   `tab.activeBorder` rules drawn only when the theme sets them.
-- **Modern UI.** The pill tabs that the editor half of `tabs.css`
-  draws in VS Code 1.138.0. The strip is transparent over the editor
-  card, with no border or separator, in a 32px row. Each tab is
-  content-sized and carries a 24px rounded fill, `cornerRadius.small`,
-  inset `spacing.size20` from each side so neighbouring pills stand
-  apart, while their hit targets touch. The active pill fills with
-  `modernEditorTab.activeBackground`, or `activeHoverBackground` while
-  hovered, and a hovered inactive pill with
-  `modernEditorTab.hoverBackground`; other inactive pills are unfilled,
-  with labels in `foreground` at half strength.
+- **Modern UI.** The connected tabs that
+  [`connectedEditorTabs.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/connectedEditorTabs.css)
+  draws in VS Code 1.148.0, where
+  `workbench.experimental.modernUIEditorTabStyle` defaults to
+  `connected`. The 32px strip fills with
+  `editorGroupHeader.connectedTabsBackground` and holds a 31px row of
+  content-sized tabs from its top edge, leaving a one-stroke separator in
+  `modernPanel.border` along its foot. The first tab meets the strip's
+  leading edge, and the last keeps the shoulder radius plus one stroke
+  after itself.
+  - The active tab is a cap in `editor.background` that runs one stroke
+    above and below the tab, so it covers the separator and joins the
+    editor body. Its top corners round at `cornerRadius.medium` plus one
+    stroke, and concave shoulders of the same radius flare it into the
+    separator, outlined in `modernPanel.border`. The first cap drops its
+    leading stroke, radius and shoulder, because the card frame owns that
+    edge.
+  - An inactive tab paints nothing at rest. Hovered, it fills its row at
+    `cornerRadius.small`, inset `spacing.size20` from each side, in
+    `foreground` mixed 6% into the strip colour.
+  - A rule one stroke wide and `spacing.size160` tall, in `tab.divider`,
+    sits on the leading edge of an inactive tab that follows another
+    inactive tab.
+  - Labels take the modern active and hover foregrounds, and
+    `tab.inactiveForeground` at rest.
 
 Both treatments share the rest of the canon:
 
 - A tab shows its icon, when the host supplies one, then its label in
   the editor-tab tier of §spec:chrome-typography-canon, in the casing
   the host supplies.
-- The close button sits at the trailing edge. In the base treatment it
-  shows on the active tab and on hover, per upstream's `.tab-actions`
-  rules. Under Modern UI it shows on every tab, because upstream's
-  `workbench.editor.tabActionReserveSpace` defaults to `true` and the
-  editor area is always the active group.
+- The close button sits at the trailing edge and shows on the active
+  tab, on a hovered tab and on a dirty one, per upstream's
+  `.tab-actions` rules. Under Modern UI every tab still reserves its
+  column, because `workbench.editor.tabActionReserveSpace` defaults to
+  `true`, so revealing the button moves no label. The 20px close target sits
+  6.5px from the trailing edge, centred in the 31px row, and fills with
+  `toolbar.hoverBackground` while hovered.
 - A dirty tab replaces its close glyph with a filled dot. The close
   glyph returns while the pointer is over the dot in the base
   treatment (`.action-label:not(:hover)`) and anywhere over the tab
@@ -1747,14 +1764,25 @@ icon by default (`workbench.editor.showIcons`), so the canon here
 includes one. Taking `IconData` rather than a `Widget` keeps the
 shell's hold on size and color (§spec:capability-boundary).
 
-**Why pills, read from the stable release.** The canon is the VS Code
-users run: the latest stable release, not upstream's `main`. Upstream
-`main` carries a `connected` editor-tab style and a
-`workbench.experimental.modernUIEditorTabStyle` setting to choose it,
-but neither exists in 1.138.0, where Modern UI renders pills. A style
-that only Insiders builds show would read as off-canon to every user
-on stable, so the shell renders pills and defers `connected` until a
-stable release ships it.
+**Why connected tabs, and only connected tabs.** The canon is the VS
+Code users run: the latest stable release, not upstream's `main`.
+Stable 1.148.0 defaults the Modern UI tab style to `connected`, and
+upstream keeps `pill` as a user setting. The package renders the
+default alone, because a host option for a variant no default
+configuration renders would widen the public surface without moving
+the canon.
+
+*Tradeoff: a scrolled-off cap is not redrawn at the viewport edge.*
+When manual scrolling clips the active tab, upstream draws a stand-in
+cap corner and shoulder at the viewport's edge. The shell clips the
+cap with the strip instead. The active tab is revealed whenever it
+activates, so the clipped state lasts only while the user scrolls it
+away.
+
+*Tradeoff: a hovered neighbour paints over the cap's trailing
+shoulder.* Upstream raises the cap above its neighbours. Each shell tab
+paints its own cap or hover fill, so a hovered tab to the cap's right
+overlaps the shoulder's corner by a few pixels.
 
 **Why the Modern UI row ignores layout density.** Upstream shrinks the
 pill to 20px only for `workbench.editor.tabHeight: compact`, a setting
@@ -1765,10 +1793,13 @@ would render a height no VS Code configuration pairs with it.
 **Theme mapping.** The base treatment resolves each color from the
 VS Code `tab.*` and `editorGroupHeader.*` key of the same name, with
 upstream's registry defaults as fallbacks. Under Modern UI, upstream
-ignores a theme file's `tab.*` colors: `modernEditorTab.*` falls back
-to `modernTab.*` and then to the list colors, the chain the panel tabs
-already resolve (§spec:modern-ui-surfaces). The shell follows it, so a
-theme renders the same pills here as in VS Code. The drop indicator
+reads a theme file's `tab.*` fills only through user customizations, so
+a stock theme's cap takes `editor.background` and its labels the
+`modernEditorTab.*` chain, which falls back to `modernTab.*` and then
+to the list colors (§spec:modern-ui-surfaces). The inactive label is
+the exception: `tabs.css` reads `tab.inactiveForeground` directly. The
+shell follows the same chains, so a theme renders the same tabs here as
+in VS Code. The drop indicator
 reads `tab.dragAndDropBorder`, which defaults to
 `tab.activeForeground`.
 
@@ -1919,9 +1950,10 @@ above admits without change:
 - The keyboard bindings in the table move between and close tabs on
   each platform.
 - Switching the Modern UI flag switches the strip between the 35px
-  base strip and a 32px row of rounded pills. A VS Code theme's `tab.*`
-  and `editorGroupHeader.*` colors reach the base strip, and its list
-  colors reach the pills, without host wiring.
+  base strip and a 32px connected strip whose active tab opens into the
+  editor. A VS Code theme's `tab.*` and `editorGroupHeader.*` colors
+  reach the base strip, and its connected strip and list colors reach
+  the connected tabs, without host wiring.
 - Tabs that outgrow the strip scroll with the wheel, show a thin
   scrollbar while the pointer is over the strip, and scroll the active
   tab into view when it activates.
@@ -4227,18 +4259,43 @@ height it lives in `statusbarPart.ts` rather than
 stylesheets does not see it; §spec:layout-constants-canon pins it
 instead.
 
-**A panel tab marks itself with a pill, not an underline.** Base VS
-Code draws the active composite's `active-item-indicator` as a bar
-along one edge; `tabs.css` re-anchors it to the item's middle, gives it
-`spacing.size240` of height and the controls-tier radius, and insets it
-`spacing.size20` from each end, so the active tab reads as a filled
-rounded target behind its label. The item itself takes
-`spacing.size320` of height and `spacing.size100` of horizontal
-padding.
+**The active panel tab connects to the panel body.** Base VS Code
+draws the active composite's `active-item-indicator` as a bar along
+one edge. Under the treatment, VS Code 1.148.0 defaults
+`workbench.experimental.modernUIEditorTabStyle` to `connected`, and
+[`connectedPaneTabs.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/connectedPaneTabs.css)
+restyles the panel strip to match the editor's. The strip fills with
+`editorGroupHeader.connectedTabsBackground` and draws a one-stroke
+separator along its bottom edge in `modernPanel.border`. That key
+registers as `surface.border`, so the stylesheet's further `panel.border`
+fallback never applies. The active tab becomes a cap in `panel.background`
+that spans the item's full height. Its top corners round at
+`cornerRadius.medium` plus one stroke, and two concave shoulders of the
+same radius flare it into the separator, so the tab reads as the top of
+the panel rather than a control laid over it. The cap rises one stroke
+so its top outline lands on the card's own perimeter.
 
-The composite-bar half of that module applies here. Its editor-tab
-half applies to the editor tab strip, which renders pills under the
-treatment (§spec:editor-tabs).
+The rest of the strip follows from that shape:
+
+- The strip's leading padding is zero, so the first cap meets the card
+  frame. That cap drops its leading stroke, its top-leading radius and
+  its leading shoulder, because the frame owns that edge.
+- A text tab takes `spacing.size160` of inline padding in place of
+  `tabs.css`'s `spacing.size100`, in a `spacing.size320` band.
+- A rule one stroke wide and `spacing.size160` tall, in `tab.divider`
+  falling back to `tab.border`, sits on the leading edge of an inactive
+  tab that follows another inactive tab. No rule touches the active tab.
+- A hovered inactive tab keeps `tabs.css`'s pill: `spacing.size240`
+  tall on the item's middle, inset `spacing.size20` from each end, at
+  the controls-tier radius. `connectedPaneTabs.css` restyles only the
+  checked item.
+
+The package renders only the connected style. Upstream's `pill` value
+remains a user setting, but stable's default is what the canon tracks.
+Exposing a choice would add a public option for a variant no default
+configuration renders. The shell's side bar heading carries no
+composite bar, because the activity bar sits beside it, so the
+connected strip applies to the panel alone.
 
 **A tab label is not a part title.** `fontRamp.css` raises the pane
 header and the part title to `fontSize.label1` semiBold, and `tabs.css`

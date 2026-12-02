@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench_shell/src/connected_tab_indicator.dart';
 import 'package:workbench_shell/src/workbench_editor_tabs.dart';
 import 'package:workbench_shell/workbench_shell.dart';
 
@@ -472,26 +473,34 @@ void main() {
     });
   });
 
-  group('Pill editor tabs under Modern UI (§spec:editor-tab-rendering)', () {
+  group('Connected editor tabs under Modern UI (§spec:editor-tab-rendering)', () {
     Finder tabOf(String id) => find.byKey(ValueKey('editor-tab-$id'));
 
-    /// The rounded fill behind the tab with [id].
-    Finder fillOf(String id) => find.descendant(
+    Finder capOf(String id) => find.descendant(
       of: tabOf(id),
-      matching: find.byKey(const ValueKey('editor-tab-pill-fill')),
+      matching: find.byKey(const ValueKey('editor-tab-connected-cap')),
     );
 
-    BoxDecoration fillDecoration(WidgetTester tester, String id) =>
-        tester.widget<DecoratedBox>(fillOf(id)).decoration as BoxDecoration;
+    Finder hoverFillOf(String id) => find.descendant(
+      of: tabOf(id),
+      matching: find.byKey(const ValueKey('editor-tab-hover-fill')),
+    );
+
+    Finder actionsOf(String id) => find.descendant(
+      of: tabOf(id),
+      matching: find.byKey(const ValueKey('editor-tab-actions')),
+    );
+
+    ConnectedTabCapPainter capPainter(WidgetTester tester, String id) =>
+        tester.widget<CustomPaint>(capOf(id)).painter!
+            as ConnectedTabCapPainter;
 
     Color? labelColor(WidgetTester tester, String id) =>
         tester.widget<Text>(find.text('Tab $id')).style!.color;
 
-    testWidgets('the strip is a transparent 32px row at either density', (
-      tester,
-    ) async {
-      // editorTabsControl.ts: EDITOR_TAB_HEIGHT.modernUI, a 24px tab with 4px
-      // above and below.
+    testWidgets('the strip is a 32px band in the connected strip colour with '
+        'a separator below it, at either density', (tester) async {
+      // connectedEditorTabs.css: a 31px tab row plus the separator's 1px slot.
       expect(WorkbenchLayoutConstants.modernEditorTabStripHeight, 32);
       for (final density in WorkbenchLayoutDensity.values) {
         await tester.pumpWidget(
@@ -509,44 +518,107 @@ void main() {
           find.byKey(const ValueKey('editor-tab-strip-background')),
         );
         final decoration = strip.decoration as BoxDecoration;
-        // The editor card shows through: no fill, no separator.
-        expect(decoration.color, isNull);
-        expect(decoration.border, isNull);
+        expect(
+          decoration.color,
+          testWorkbenchTheme.connectedTabStripBackground,
+        );
+        final border = decoration.border! as Border;
+        expect(border.bottom.color, testWorkbenchTheme.modernPanelBorder);
+        expect(border.top, BorderSide.none);
       }
     });
 
-    testWidgets('the first tab stands a 2px inset from the strip edge', (
+    testWidgets('tabs start at the strip edge, touch, and fill a 31px row', (
       tester,
     ) async {
       await tester.pumpWidget(
         _layout(editorTabs: [_tab('a'), _tab('b')], modernUI: true),
       );
-      expect(
-        tester.getTopLeft(tabOf('a')).dx -
-            tester.getTopLeft(find.byType(EditorTabStrip)).dx,
-        WorkbenchLayoutConstants.modernEditorTabStripInset,
+      final strip = tester.getRect(find.byType(EditorTabStrip));
+      final a = tester.getRect(tabOf('a'));
+      expect(a.left, strip.left);
+      expect(a.top, strip.top);
+      expect(a.height, WorkbenchLayoutConstants.connectedEditorTabRowHeight);
+      expect(tester.getTopLeft(tabOf('b')).dx, a.right);
+    });
+
+    testWidgets('the last tab reserves room for its trailing shoulder', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _layout(editorTabs: [_tab('a'), _tab('b')], modernUI: true),
       );
-      // Neighbouring tabs touch, so the hit targets leave no gap; the fills
-      // stand apart.
+      final row = tester.getRect(
+        find.byKey(const ValueKey('editor-tab-row-trailing')),
+      );
       expect(
-        tester.getTopLeft(tabOf('b')).dx,
-        tester.getTopRight(tabOf('a')).dx,
+        row.right - tester.getRect(tabOf('b')).right,
+        WorkbenchLayoutConstants.connectedEditorTabTrailingMargin,
       );
     });
 
-    testWidgets('each tab carries a 24px rounded fill inset from its box', (
+    testWidgets('the active tab is a connected cap in the editor background', (
       tester,
     ) async {
       await tester.pumpWidget(
         _layout(editorTabs: [_tab('a'), _tab('b')], modernUI: true),
       );
-      final tab = tester.getRect(tabOf('a'));
-      final fill = tester.getRect(fillOf('a'));
-      expect(fill.height, WorkbenchLayoutConstants.modernEditorTabHeight);
+      final theme = testWorkbenchTheme;
+      final painter = capPainter(tester, 'a');
+      expect(painter.fill, theme.editorBackground);
+      expect(painter.stroke, theme.modernPanelBorder);
+      expect(painter.capRadius, WorkbenchLayoutConstants.connectedTabCapRadius);
       expect(
-        fill.top - tab.top,
-        WorkbenchLayoutConstants.modernEditorTabRowInset,
+        painter.shoulderRadius,
+        WorkbenchLayoutConstants.connectedTabShoulderRadius,
       );
+      // The first tab meets the card frame, which owns that edge.
+      expect(painter.leading, isTrue);
+      // The cap runs one stroke above and below the tab, so it covers the
+      // separator and joins the editor body.
+      final tab = tester.getRect(tabOf('a'));
+      final cap = tester.getRect(capOf('a'));
+      expect(cap.top, tab.top - WorkbenchLayoutConstants.strokeThickness);
+      expect(cap.bottom, tab.bottom + WorkbenchLayoutConstants.strokeThickness);
+      expect(capOf('b'), findsNothing);
+    });
+
+    testWidgets('a cap after the first tab keeps its leading shoulder', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _layout(
+          editorTabs: [_tab('a'), _tab('b')],
+          initialActiveEditorTabId: 'b',
+          modernUI: true,
+        ),
+      );
+      expect(capPainter(tester, 'b').leading, isFalse);
+    });
+
+    testWidgets('labels read the active, inactive and hover colours', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _layout(editorTabs: [_tab('a'), _tab('b')], modernUI: true),
+      );
+      final theme = testWorkbenchTheme;
+      expect(labelColor(tester, 'a'), theme.modernEditorTabActiveForeground);
+      // tabs.css colours connected inactive labels with tab.inactiveForeground.
+      expect(labelColor(tester, 'b'), theme.tabInactiveForeground);
+      await hover(tester, find.text('Tab b'));
+      expect(labelColor(tester, 'b'), theme.modernEditorTabHoverForeground);
+    });
+
+    testWidgets('an inactive tab paints nothing at rest and a rounded fill on '
+        'hover', (tester) async {
+      await tester.pumpWidget(
+        _layout(editorTabs: [_tab('a'), _tab('b')], modernUI: true),
+      );
+      expect(hoverFillOf('b'), findsNothing);
+      await hover(tester, find.text('Tab b'));
+      final tab = tester.getRect(tabOf('b'));
+      final fill = tester.getRect(hoverFillOf('b'));
       expect(
         fill.left - tab.left,
         WorkbenchLayoutConstants.modernEditorTabFillInset,
@@ -555,86 +627,48 @@ void main() {
         tab.right - fill.right,
         WorkbenchLayoutConstants.modernEditorTabFillInset,
       );
+      expect(fill.top, tab.top);
+      expect(fill.bottom, tab.bottom);
+      final decoration =
+          tester.widget<DecoratedBox>(hoverFillOf('b')).decoration
+              as BoxDecoration;
       expect(
-        fillDecoration(tester, 'a').borderRadius,
-        BorderRadius.circular(WorkbenchLayoutConstants.cornerRadiusSmall),
+        decoration.color,
+        testWorkbenchTheme.connectedEditorTabHoverBackground,
       );
+      expect(decoration.borderRadius, WorkbenchLayoutConstants.controlsRadius);
     });
 
-    testWidgets('the active pill fills and inactive pills stay clear, with '
-        'dimmed labels', (tester) async {
-      await tester.pumpWidget(
-        _layout(editorTabs: [_tab('a'), _tab('b')], modernUI: true),
-      );
-      final theme = testWorkbenchTheme;
-      expect(
-        fillDecoration(tester, 'a').color,
-        theme.modernEditorTabActiveBackground,
-      );
-      expect(fillDecoration(tester, 'b').color, isNull);
-      expect(labelColor(tester, 'a'), theme.modernEditorTabActiveForeground);
-      expect(labelColor(tester, 'b'), theme.modernEditorTabInactiveForeground);
-    });
-
-    testWidgets('hovering fills an inactive pill in the hover colours and an '
-        'active pill in the active-hover fill', (tester) async {
-      await tester.pumpWidget(
-        _layout(editorTabs: [_tab('a'), _tab('b')], modernUI: true),
-      );
-      final theme = testWorkbenchTheme.copyWith(
-        modernEditorTabActiveHoverBackground: const Color(0xFF123456),
-      );
-      await tester.pumpWidget(
-        _layout(
-          editorTabs: [_tab('a'), _tab('b')],
-          modernUI: true,
-          theme: theme,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final pointer = await hover(tester, find.text('Tab b'));
-      expect(
-        fillDecoration(tester, 'b').color,
-        theme.modernEditorTabHoverBackground,
-      );
-      expect(labelColor(tester, 'b'), theme.modernEditorTabHoverForeground);
-
-      await pointer.moveTo(tester.getCenter(find.text('Tab a')));
-      await tester.pump();
-      expect(fillDecoration(tester, 'b').color, isNull);
-      expect(
-        fillDecoration(tester, 'a').color,
-        theme.modernEditorTabActiveHoverBackground,
-      );
-      expect(labelColor(tester, 'a'), theme.modernEditorTabActiveForeground);
-    });
-
-    testWidgets("a theme's tab.* colours leave the pills alone", (
+    testWidgets('a divider separates two adjacent inactive tabs only', (
       tester,
     ) async {
-      const red = Color(0xFFFF0000);
-      final theme = testWorkbenchTheme.copyWith(
-        tabActiveBackground: red,
-        tabInactiveBackground: red,
-        tabActiveForeground: red,
-        tabInactiveForeground: red,
+      Finder dividers() => find.byKey(const ValueKey('editor-tab-divider'));
+      await tester.pumpWidget(
+        _layout(editorTabs: [_tab('a'), _tab('b'), _tab('c')], modernUI: true),
       );
+      expect(dividers(), findsOneWidget);
+      final divider = tester.getRect(dividers());
+      final c = tester.getRect(tabOf('c'));
+      expect(divider.left, c.left);
+      expect(divider.width, WorkbenchLayoutConstants.strokeThickness);
+      expect(divider.height, WorkbenchLayoutConstants.paneTabDividerHeight);
+      expect(divider.center.dy, c.center.dy);
+
+      // A fresh layout, so the initial active id applies.
+      await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(
         _layout(
-          editorTabs: [_tab('a'), _tab('b')],
+          editorTabs: [_tab('a'), _tab('b'), _tab('c')],
+          initialActiveEditorTabId: 'b',
           modernUI: true,
-          theme: theme,
         ),
       );
-      await tester.pumpAndSettle();
-      expect(fillDecoration(tester, 'a').color, isNot(red));
-      expect(labelColor(tester, 'a'), isNot(red));
-      expect(labelColor(tester, 'b'), isNot(red));
+      expect(dividers(), findsNothing);
     });
 
-    testWidgets('tabs are content-sized and reserve the action column on '
-        'every tab', (tester) async {
+    testWidgets('tabs are content-sized and reserve the action column', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         _layout(
           editorTabs: [_tab('a'), _tab('b')],
@@ -642,36 +676,77 @@ void main() {
           onEditorTabCloseRequested: (_) {},
         ),
       );
-      // `.sizing-fit` drops the base 120px floor under the treatment.
       expect(
         tester.getSize(tabOf('a')).width,
         lessThan(WorkbenchLayoutConstants.editorTabMinWidth),
       );
       for (final id in ['a', 'b']) {
         final tab = tester.getRect(tabOf(id));
-        final actions = find.descendant(
-          of: tabOf(id),
-          matching: find.byKey(const ValueKey('editor-tab-actions')),
-        );
-        final column = tester.getRect(actions);
+        final column = tester.getRect(actionsOf(id));
         expect(
           column.width,
           WorkbenchLayoutConstants.modernEditorTabActionsWidth,
         );
-        expect(column.height, WorkbenchLayoutConstants.modernEditorTabHeight);
-        // `.tab-actions { right: 0; margin: 0 spacing.size20 }`.
         expect(
           tab.right - column.right,
-          WorkbenchLayoutConstants.modernEditorTabActionsMargin,
+          WorkbenchLayoutConstants.connectedEditorTabActionsEndMargin,
         );
-        // `tabActionReserveSpace` keeps the close button on every tab.
-        expect(tester.widget<Opacity>(actions).opacity, 1);
-        // The label ends before the reserved 28px column.
+        // `--modern-ui-tab-action-padding`: the action inset plus the column.
         expect(
           tab.right - tester.getRect(find.text('Tab $id')).right,
-          greaterThanOrEqualTo(WorkbenchLayoutConstants.spacingSize280),
+          greaterThanOrEqualTo(
+            WorkbenchLayoutConstants.connectedEditorTabActionInset +
+                WorkbenchLayoutConstants.modernEditorTabActionsWidth,
+          ),
         );
       }
+    });
+
+    testWidgets('a clean inactive tab shows its close button only on hover', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _layout(
+          editorTabs: [_tab('a'), _tab('b')],
+          modernUI: true,
+          onEditorTabCloseRequested: (_) {},
+        ),
+      );
+      double opacity(String id) =>
+          tester.widget<Opacity>(actionsOf(id)).opacity;
+      expect(opacity('a'), 1);
+      expect(opacity('b'), 0);
+      await hover(tester, find.text('Tab b'));
+      expect(opacity('b'), 1);
+    });
+
+    testWidgets('a hovered close button takes the toolbar hover fill', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _layout(
+          editorTabs: [_tab('a')],
+          modernUI: true,
+          onEditorTabCloseRequested: (_) {},
+        ),
+      );
+      Finder fill() => find.byKey(const ValueKey('editor-tab-close-hover'));
+      expect(fill(), findsNothing);
+      await hover(
+        tester,
+        find.descendant(
+          of: tabOf('a'),
+          matching: find.byIcon(Symbols.close_rounded),
+        ),
+      );
+      expect(fill(), findsOneWidget);
+      expect(
+        tester.getSize(fill()),
+        const Size.square(WorkbenchLayoutConstants.spacingSize200),
+      );
+      final decoration =
+          tester.widget<DecoratedBox>(fill()).decoration as BoxDecoration;
+      expect(decoration.color, testWorkbenchTheme.toolbarHoverBackground);
     });
 
     testWidgets('without a close handler a clean tab reserves no column', (
@@ -679,7 +754,6 @@ void main() {
     ) async {
       await tester.pumpWidget(_layout(editorTabs: [_tab('a')], modernUI: true));
       final tab = tester.getRect(tabOf('a'));
-      // `.close-action-off { padding: 0 spacing.size80 0 spacing.size60 }`.
       expect(
         tab.right - tester.getRect(find.text('Tab a')).right,
         WorkbenchLayoutConstants.modernEditorTabPadding,
@@ -698,9 +772,7 @@ void main() {
       Finder inB(IconData icon) =>
           find.descendant(of: tabOf('b'), matching: find.byIcon(icon));
       expect(inB(Symbols.fiber_manual_record), findsOneWidget);
-
-      // Over the label, not the dot: `tabs.css` swaps the glyph on
-      // `.tab.dirty:hover`.
+      expect(tester.widget<Opacity>(actionsOf('b')).opacity, 1);
       await hover(tester, find.text('Tab b'));
       expect(inB(Symbols.close_rounded), findsOneWidget);
       expect(inB(Symbols.fiber_manual_record), findsNothing);
@@ -710,12 +782,12 @@ void main() {
       await tester.pumpWidget(
         _layout(editorTabs: [_tab('a'), _tab('b')], modernUI: true),
       );
-      expect(
-        find.byKey(const ValueKey('editor-tab-pill-fill')),
-        findsNWidgets(2),
-      );
+      expect(capOf('a'), findsOneWidget);
       await tester.pumpWidget(_layout(editorTabs: [_tab('a'), _tab('b')]));
-      expect(find.byKey(const ValueKey('editor-tab-pill-fill')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('editor-tab-connected-cap')),
+        findsNothing,
+      );
       expect(
         tester.getSize(find.byType(EditorTabStrip)).height,
         WorkbenchLayoutConstants.editorTabHeight,
@@ -1137,18 +1209,15 @@ void main() {
       expect(stripOrder(tester), ['c', 'a', 'b']);
     });
 
-    testWidgets('under Modern UI the bar spans the 24px tab row', (
+    testWidgets('under Modern UI the bar spans the 31px tab row', (
       tester,
     ) async {
       await pumpHost(tester, modernUI: true);
       final gesture = await dragTo(tester, 'a', over(tester, 'c', 0.25));
       final tab = tester.getRect(tabOf('c'));
       final bar = tester.getRect(indicator);
-      expect(
-        bar.top,
-        tab.top + WorkbenchLayoutConstants.modernEditorTabRowInset,
-      );
-      expect(bar.height, WorkbenchLayoutConstants.modernEditorTabHeight);
+      expect(bar.top, tab.top);
+      expect(bar.height, WorkbenchLayoutConstants.connectedEditorTabRowHeight);
       expect(bar.left, tab.left);
 
       // Past the last tab the bar keeps the row's span, just past its edge.
@@ -1157,11 +1226,8 @@ void main() {
       final end = tester.getRect(indicator);
       expect(end.left, tab.right);
       expect(end.width, WorkbenchLayoutConstants.editorTabDropIndicatorWidth);
-      expect(
-        end.top,
-        tab.top + WorkbenchLayoutConstants.modernEditorTabRowInset,
-      );
-      expect(end.height, WorkbenchLayoutConstants.modernEditorTabHeight);
+      expect(end.top, tab.top);
+      expect(end.height, WorkbenchLayoutConstants.connectedEditorTabRowHeight);
       await gesture.up();
       await tester.pumpAndSettle();
     });
@@ -1531,7 +1597,7 @@ void main() {
 
     testWidgets('closing a tab through its button leaves the strip where it '
         'is', (tester) async {
-      // Under Modern UI every tab shows its close button.
+      // Under Modern UI a clean inactive tab shows its close button on hover.
       await pumpHost(tester, tabIds: ids(20), modernUI: true);
       await wheel(tester, const Offset(0, 300));
       expect(position(tester).pixels, 300);
@@ -1544,12 +1610,23 @@ void main() {
       final visible = ids(20).firstWhere(
         (id) => tester.getRect(tabOf(id)).left > tester.getRect(viewport).left,
       );
-      await tester.tap(
+      // Hover the tab to reveal its close button, then click it.
+      final pointer = await hover(
+        tester,
         find.descendant(
           of: tabOf(visible),
           matching: find.byKey(const ValueKey('editor-tab-actions')),
         ),
       );
+      await pointer.down(
+        tester.getCenter(
+          find.descendant(
+            of: tabOf(visible),
+            matching: find.byKey(const ValueKey('editor-tab-actions')),
+          ),
+        ),
+      );
+      await pointer.up();
       await tester.pumpAndSettle();
       expect(tabOf(visible), findsNothing);
       expect(position(tester).pixels, 300);

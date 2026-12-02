@@ -27,7 +27,8 @@ export 'src/workbench_panel.dart';
 export 'src/workbench_panel_host.dart';
 export 'src/workbench_split_button.dart';
 export 'src/workbench_status_bar.dart';
-export 'src/workbench_tabbed_panel.dart';
+export 'src/workbench_tabbed_panel.dart'
+    hide connectedTabStripKey, panelTabDividerKey;
 export 'src/workbench_theme.dart';
 export 'src/workbench_theme_controller.dart';
 export 'src/workbench_view_container.dart';

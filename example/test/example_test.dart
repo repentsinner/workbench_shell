@@ -1210,32 +1210,22 @@ void main() {
       );
     }
 
-    testWidgets('the strip renders pills under Modern UI and classic tabs '
-        'without it', (tester) async {
+    testWidgets('the strip renders connected tabs under Modern UI and '
+        'classic tabs without it', (tester) async {
       await pumpWide(tester);
-      // The tab stretches to the strip's height, so it reads the row.
-      double stripHeight() => tester.getSize(tabOf('lorem-ipsum.txt')).height;
-      final fills = find.byKey(const ValueKey('editor-tab-pill-fill'));
+      // The tab stretches to its row, so it reads the row height.
+      double rowHeight() => tester.getSize(tabOf('lorem-ipsum.txt')).height;
+      final caps = find.byKey(const ValueKey('editor-tab-connected-cap'));
 
-      expect(
-        stripHeight(),
-        WorkbenchLayoutConstants.modernEditorTabStripHeight,
-      );
-      expect(fills, findsNWidgets(2));
-      // Every tab carries its close button, the inactive one included.
-      expect(
-        find.descendant(
-          of: tabOf('release-notes.md'),
-          matching: find.byIcon(Symbols.close_rounded),
-        ),
-        findsOneWidget,
-      );
+      expect(rowHeight(), WorkbenchLayoutConstants.connectedEditorTabRowHeight);
+      // One active tab, so one cap.
+      expect(caps, findsOneWidget);
 
       final context = tester.element(find.byType(WorkbenchLayout));
       Actions.invoke(context, const ToggleModernUIIntent());
       await tester.pumpAndSettle();
-      expect(stripHeight(), WorkbenchLayoutConstants.editorTabHeight);
-      expect(fills, findsNothing);
+      expect(rowHeight(), WorkbenchLayoutConstants.editorTabHeight);
+      expect(caps, findsNothing);
     });
 
     testWidgets('dragging a tab shows the drop bar and reorders the strip', (
