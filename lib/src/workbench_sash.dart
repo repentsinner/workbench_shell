@@ -1,7 +1,11 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'layout_constants.dart';
+import 'workbench_surface_treatment.dart';
 import 'workbench_theme.dart';
 
 /// Keys the three-dot grip an inter-part sash paints at its midpoint under the
@@ -9,6 +13,24 @@ import 'workbench_theme.dart';
 /// part, at compact density, and while the sash is hovered or dragged.
 @visibleForTesting
 const Key sashGripKey = ValueKey('workbench-sash-grip');
+
+/// Keys the hover/drag highlight band a sash paints along its seam.
+@visibleForTesting
+const Key sashHighlightKey = ValueKey('workbench-sash-highlight');
+
+/// The cursor a sash shows while it can move both ways. VS Code `sash.css`
+/// gives a vertical sash `ew-resize` and a horizontal one `ns-resize`, and on
+/// macOS (`.monaco-sash.mac`) `col-resize` and `row-resize` instead. [axis] is
+/// the drag axis: [Axis.horizontal] resizes a width across a vertical sash.
+MouseCursor sashFreeCursor(Axis axis) {
+  final mac = defaultTargetPlatform == TargetPlatform.macOS;
+  if (axis == Axis.horizontal) {
+    return mac
+        ? SystemMouseCursors.resizeColumn
+        : SystemMouseCursors.resizeLeftRight;
+  }
+  return mac ? SystemMouseCursors.resizeRow : SystemMouseCursors.resizeUpDown;
+}
 
 /// Canonical resize sash for the workbench's resizable seams — the sidebar
 /// width, the bottom-panel height, and the view-stack pane boundaries
@@ -22,16 +44,17 @@ const Key sashGripKey = ValueKey('workbench-sash-grip');
 ///   discard the overshoot and trail the cursor by it.
 /// - **Directional cursor**: bidirectional while the sash can move both ways, a
 ///   single-direction arrow at each limit. [axis] and [growSign] decide which
-///   way (VS Code's `ns-resize`/`ew-resize` and the `minimum`/`maximum` states).
+///   way (VS Code's `ns-resize`/`ew-resize`, `row-resize`/`col-resize` on
+///   macOS, and the `minimum`/`maximum` states; see [sashFreeCursor]).
 /// - **Drag-time cursor overlay**: while dragging, a full-window overlay carries
 ///   the cursor so it stays correct when the pointer overshoots off the thin
 ///   sash strip. The gesture is already captured, so the overlay only paints
 ///   the cursor.
-/// - **Two-level highlight**: the sash paints `WorkbenchTheme.sashHoverBorder`
-///   over its strip — a subtler tint on hover, the full color while dragging.
-///   VS Code uses one `sash.hoverBorder` color for both states (hover after a
-///   delay, active immediately); the hover/drag opacity split gives that
-///   two-level feel.
+/// - **Delayed highlight**: the sash paints `WorkbenchTheme.sashHoverBorder`
+///   over its strip once the pointer has rested on it for
+///   [WorkbenchLayoutConstants.sashHoverDelay], and at once while dragging —
+///   VS Code's one `sash.hoverBorder` color for both `.hover` and `.active`.
+///   The band's ends are rounded under the Modern UI treatment.
 ///
 /// - **Persistent grip**: a seam *between* two parts carries three dots at its
 ///   midpoint under the Modern UI treatment ([grip]), so the boundary reads
@@ -140,6 +163,34 @@ class _WorkbenchSashState extends State<WorkbenchSash> {
   bool _hovering = false;
   bool _dragging = false;
 
+  // Whether the hover highlight shows: raised [WorkbenchLayoutConstants
+  // .sashHoverDelay] after the pointer enters, or at once when it enters
+  // mid-drag, and dropped when it leaves. VS Code's `sash.ts` toggles its
+  // `.hover` class the same way, through a cancellable `Delayer`.
+  bool _hoverShown = false;
+  Timer? _hoverTimer;
+
+  void _handleEnter(PointerEnterEvent _) {
+    _hovering = true;
+    _hoverTimer?.cancel();
+    if (_dragging) {
+      setState(() => _hoverShown = true);
+      return;
+    }
+    _hoverTimer = Timer(WorkbenchLayoutConstants.sashHoverDelay, () {
+      if (mounted && _hovering) setState(() => _hoverShown = true);
+    });
+  }
+
+  void _handleExit(PointerExitEvent _) {
+    _hoverTimer?.cancel();
+    _hoverTimer = null;
+    setState(() {
+      _hovering = false;
+      _hoverShown = false;
+    });
+  }
+
   // Double-click ("reset this seam") is detected from raw pointer-down events on
   // a passive [Listener] rather than a [GestureDetector.onDoubleTap]. A
   // DoubleTapGestureRecognizer joins the gesture arena and holds it open waiting
@@ -178,8 +229,8 @@ class _WorkbenchSashState extends State<WorkbenchSash> {
 
   /// Cursor for [value] against [min]/[max]: at [min] the value can only grow
   /// and at [max] only shrink, so the arrow points the way with room; otherwise
-  /// bidirectional. Mirrors VS Code's sash cursors (ew/ns-resize free;
-  /// e/w- or n/s-resize at the limits).
+  /// bidirectional ([sashFreeCursor]). Mirrors VS Code's sash cursors (e/w- or
+  /// n/s-resize at the limits).
   MouseCursor _cursorFor(double value, double min, double max) {
     final atMin = value <= min;
     final atMax = value >= max;
@@ -192,7 +243,7 @@ class _WorkbenchSashState extends State<WorkbenchSash> {
           : SystemMouseCursors.resizeRight;
       if (atMin) return grow;
       if (atMax) return shrink;
-      return SystemMouseCursors.resizeLeftRight;
+      return sashFreeCursor(widget.axis);
     }
     final grow = widget.growSign >= 0
         ? SystemMouseCursors.resizeDown
@@ -202,7 +253,7 @@ class _WorkbenchSashState extends State<WorkbenchSash> {
         : SystemMouseCursors.resizeDown;
     if (atMin) return grow;
     if (atMax) return shrink;
-    return SystemMouseCursors.resizeUpDown;
+    return sashFreeCursor(widget.axis);
   }
 
   void _onStart(DragStartDetails d) {
@@ -259,26 +310,38 @@ class _WorkbenchSashState extends State<WorkbenchSash> {
 
   @override
   void dispose() {
+    _hoverTimer?.cancel();
     _overlay?.remove();
     _overlayCursor.dispose();
     super.dispose();
   }
 
   /// The hover/drag highlight: a centered band of
-  /// [WorkbenchLayoutConstants.sashHoverSize] along the boundary, full color
-  /// while dragging and half-alpha on hover (VS Code's `sash.hoverBorder`).
-  /// Null when the seam is idle or the theme suppresses the color.
+  /// [WorkbenchLayoutConstants.sashHoverSize] along the boundary in the full
+  /// `sash.hoverBorder`, on delayed hover and while dragging (`sash.css`
+  /// `.hover:before, .active:before`). Under the Modern UI treatment the band's
+  /// ends are rounded by half its thickness (`roundedCorners.css`). Null when
+  /// the seam is idle or the theme suppresses the color.
   Widget? _highlight(BuildContext context) {
-    if (!_hovering && !_dragging) return null;
-    final base = Theme.of(context).extension<WorkbenchTheme>()?.sashHoverBorder;
-    if (base == null) return null;
-    final color = _dragging ? base : base.withValues(alpha: base.a * 0.5);
+    if (!_hoverShown && !_dragging) return null;
+    final color = Theme.of(
+      context,
+    ).extension<WorkbenchTheme>()?.sashHoverBorder;
+    if (color == null) return null;
     const band = WorkbenchLayoutConstants.sashHoverSize;
     final strip = Align(
       child: SizedBox(
         width: widget.axis == Axis.horizontal ? band : double.infinity,
         height: widget.axis == Axis.horizontal ? double.infinity : band,
-        child: ColoredBox(color: color),
+        child: DecoratedBox(
+          key: sashHighlightKey,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: WorkbenchSurfaceTreatment.of(context)
+                ? BorderRadius.circular(band / 2)
+                : null,
+          ),
+        ),
       ),
     );
     // A pane sash inside a part leaves no gutter, so it skips the Padding
@@ -289,11 +352,12 @@ class _WorkbenchSashState extends State<WorkbenchSash> {
   }
 
   /// The persistent grip: three dots at the seam's midpoint, spaced along it.
-  /// Null while hovered or dragged — `sashHandles.css` fades the grip to
-  /// `opacity: 0` in both states so the full-length highlight takes over — and
-  /// null on a seam that carries no grip (§spec:modern-ui-surfaces).
+  /// Null while the highlight shows — `sashHandles.css` fades the grip to
+  /// `opacity: 0` on `.hover` and `.active` so the full-length highlight takes
+  /// over — and null on a seam that carries no grip
+  /// (§spec:modern-ui-surfaces).
   Widget? _grip(BuildContext context) {
-    if (!widget.grip || _hovering || _dragging) return null;
+    if (!widget.grip || _hoverShown || _dragging) return null;
     final color = Theme.of(
       context,
     ).extension<WorkbenchTheme>()?.sashGripForeground;
@@ -324,7 +388,7 @@ class _WorkbenchSashState extends State<WorkbenchSash> {
   @override
   Widget build(BuildContext context) {
     // The grip and the highlight are mutually exclusive by construction: the
-    // grip is suppressed while hovering or dragging and the highlight paints
+    // grip is suppressed while the highlight shows and the highlight paints
     // only then, which is how `sashHandles.css` hands one off to the other. So
     // the sash carries at most one overlay, never both.
     final overlay = _highlight(context) ?? _grip(context);
@@ -332,8 +396,8 @@ class _WorkbenchSashState extends State<WorkbenchSash> {
       cursor:
           widget.hoverCursor ??
           _cursorFor(widget.value, widget.min, widget.max),
-      onEnter: (_) => setState(() => _hovering = true),
-      onExit: (_) => setState(() => _hovering = false),
+      onEnter: _handleEnter,
+      onExit: _handleExit,
       // The Listener detects double-click (reset) without joining the gesture
       // arena, so the GestureDetector's pan is never delayed by a double-tap
       // arbiter (see [_handlePointerDown]).

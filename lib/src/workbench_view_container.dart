@@ -813,7 +813,7 @@ class _WorkbenchViewContainerState extends State<WorkbenchViewContainer> {
     if (lower != null && lower <= _minBodyOf(lowerId) + 0.5) {
       return SystemMouseCursors.resizeUp;
     }
-    return SystemMouseCursors.resizeUpDown;
+    return sashFreeCursor(Axis.vertical);
   }
 
   /// The on-screen body heights of the adjacent expanded pair [upperId]/[lowerId],

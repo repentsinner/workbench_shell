@@ -533,9 +533,11 @@ class WorkbenchLayout extends StatefulWidget {
   final double? initialPanelHeight;
 
   /// The share of the height the editor and panel share that the panel opens
-  /// at with no [initialPanelHeight], and returns to on a double-click of its
-  /// sash. Defaults to VS Code's third
-  /// ([WorkbenchLayoutConstants.panelDefaultHeightRatio]).
+  /// at with no [initialPanelHeight]. Defaults to VS Code's third
+  /// ([WorkbenchLayoutConstants.panelDefaultHeightRatio]). A double-click on
+  /// the panel sash resizes to
+  /// [WorkbenchLayoutConstants.panelResetHeightRatio] instead, as VS Code's
+  /// does.
   final double panelDefaultHeightRatio;
 
   /// Notified once when a panel sash drag ends, with the final clamped height
@@ -1546,11 +1548,13 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
         WorkbenchLayoutConstants.panelMinHeight,
         band - WorkbenchLayoutConstants.editorMinHeight,
       );
-      final reset = (band * widget.panelDefaultHeightRatio).clamp(
+      final fallback = (band * widget.panelDefaultHeightRatio).clamp(
         WorkbenchLayoutConstants.panelMinHeight,
         max,
       );
-      final height = (_panelHeight ?? reset).clamp(
+      final reset = (band * WorkbenchLayoutConstants.panelResetHeightRatio)
+          .clamp(WorkbenchLayoutConstants.panelMinHeight, max);
+      final height = (_panelHeight ?? fallback).clamp(
         WorkbenchLayoutConstants.panelMinHeight,
         max,
       );
@@ -1877,12 +1881,12 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
       // Shell-owned, mirroring the sidebar resizer above (§spec:resize-geometry).
       onChanged: (next) => setState(() => _panelHeight = next),
       onChangeEnd: widget.onPanelHeightChangeEnd,
-      // Reset to the default height on double-click, committed like the sidebar
-      // (§spec:workbench-layout).
-      // The reset returns to the default share rather than pinning today's
-      // pixels, so the panel keeps its proportion through a later resize.
+      // Double-click resizes the panel to its preferred height, committed like
+      // the sidebar (§spec:workbench-layout). VS Code's `grid.ts` resizes the
+      // part to `panelPart.ts` `preferredHeight` in pixels, so the reset is a
+      // height the user set, not a return to the opening share.
       onReset: () {
-        setState(() => _panelHeight = null);
+        setState(() => _panelHeight = reset);
         widget.onPanelHeightChangeEnd?.call(reset);
       },
       child: const SizedBox.expand(),

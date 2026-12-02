@@ -1234,11 +1234,17 @@ every seam behaves identically: the drag tracks the pointer's *absolute*
 position from where it began (overshooting a clamp parks the sash at the
 limit and it re-tracks without offset); the cursor is bidirectional while
 the sash can move both ways and a single-direction arrow at each limit
-(matching VS Code's `ew-resize`/`ns-resize` and `minimum`/`maximum`
-cursors); and the sash paints a two-level highlight — a centered band of
-the canonical hover size in `WorkbenchTheme.sashHoverBorder` (VS Code's
-`sash.hoverBorder`), a subtler tint on hover and the full color while
-dragging. The sash owns its hit-target thickness and band size
+(matching `sash.css`: `ew-resize`/`ns-resize`, `col-resize`/`row-resize`
+on macOS, and `e`/`w`/`n`/`s-resize` in the `minimum`/`maximum` states);
+and the sash paints a centered band of the canonical hover size in the
+full `WorkbenchTheme.sashHoverBorder` (VS Code's `sash.hoverBorder`).
+The band appears once the pointer has rested on the sash for
+`WorkbenchLayoutConstants.sashHoverDelay`, 300ms, and at once while
+dragging: `sash.ts` adds its `.hover` class through a `Delayer` of
+`workbench.sash.hoverDelay` (default 300 in `sash.contribution.ts`),
+and `sash.css` paints `.hover` and `.active` in the same color. Under the
+Modern UI treatment the band's ends round by half its thickness
+(`roundedCorners.css`, `.modern-ui .monaco-sash:before`). The sash owns its hit-target thickness and band size
 (§spec:layout-constants — VS Code's `--vscode-sash-size` /
 `--vscode-sash-hover-size`), so no call site picks an arbitrary width and
 all three seams render identically. At rest the sash paints nothing: it
@@ -1255,14 +1261,16 @@ extra. The shell mirrors it via `WorkbenchSash.onReset`. The *gesture* is
 uniform; the *reset action* is a property of the seam, matching VS Code's
 divergent per-consumer semantics:
 
-- **Sidebar width, panel height** reset to their default size
-  (`WorkbenchLayoutConstants.sidebarDefaultWidth`, and the panel's default
-  share of the band, `WorkbenchLayout.panelDefaultHeightRatio`). VS Code
-  resets a part sash to the part's *preferred* size (`Grid.onDidSashReset`
-  → `preferredWidth`/`preferredHeight`); the shell has no content-derived
-  preferred size, so the default is the faithful stand-in. The panel's
-  reset returns to the share, not to its pixels at the time of the reset,
-  so the panel keeps its proportion through a later window resize.
+- **Sidebar width, panel height** reset to the part's *preferred* size,
+  as VS Code's `Grid.onDidSashReset` does. The side bars' preferred width
+  is `max(optimalWidth, 300)` (`sidebarPart.ts`, `auxiliaryBarPart.ts`
+  `preferredWidth`); the shell has no content-derived optimal width, so
+  the reset width is `WorkbenchLayoutConstants.sidebarDefaultWidth`, 300.
+  The panel's preferred height is 0.4 of the height (`panelPart.ts`
+  `preferredHeight`), so its reset height is
+  `WorkbenchLayoutConstants.panelResetHeightRatio` of the band, whatever
+  share the panel opened at. The reset sets that height in pixels, as the
+  grid's `resizeView` does, so it persists like a dragged height.
 - **View-pane sashes** (§spec:view-stack) reset to an *even* distribution of
   body height between the two adjacent expanded panes, matching VS Code's
   `ViewPaneContainer` sash-reset (split the combined space equally).
@@ -3897,6 +3905,8 @@ and makes a stale row visible on inspection.
 | `sidebarMinWidth` | 170 | [`sidebarPart.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/sidebar/sidebarPart.ts) — `readonly minimumWidth: number = 170` | 1.138.0 |
 | `panelMinHeight` | 77 | [`panelPart.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/panel/panelPart.ts) — `readonly minimumHeight: number = 77` | 1.138.0 |
 | `panelDefaultHeightRatio` | 1/3 | [`layout.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/layout.ts) — `PANEL_SIZE.defaultValue = … mainContainerDimension.height / 3` for a bottom panel | 1.148.0 |
+| `panelResetHeightRatio` | 0.4 | [`panelPart.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/panel/panelPart.ts) — `preferredHeight` returns `mainContainerDimension.height * 0.4`, the size [`grid.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/grid/grid.ts) `onDidSashReset` resizes the panel to | 1.148.0 |
+| `sashHoverDelay` | 300ms | [`sash.contribution.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/sash/browser/sash.contribution.ts) — `workbench.sash.hoverDelay` default `300`, applied by [`sash.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/sash/sash.ts) `Sash.onMouseEnter` through a `Delayer` | 1.148.0 |
 | `editorMinHeight` | 70 | [`editor.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/editor.ts) — `DEFAULT_EDITOR_MIN_DIMENSIONS = new Dimension(220, 70)` | 1.148.0 |
 | `notificationCardWidth` | 450 | [`notificationsToasts.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/notifications/notificationsToasts.ts) — `private static readonly MAX_WIDTH = 450` | 1.138.0 |
 | `iconNotificationSeverity` | 18 | [`notificationsList.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/media/notificationsList.css) — `.notification-list-item-icon { font-size: 18px }`, the one codicon the workbench draws above the 16px default | 1.148.0 |
