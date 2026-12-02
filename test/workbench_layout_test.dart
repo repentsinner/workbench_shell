@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench_shell/src/workbench_hover.dart';
 import 'package:workbench_shell/src/workbench_sash.dart';
 import 'package:workbench_shell/workbench_shell.dart';
 
@@ -2523,6 +2524,45 @@ void main() {
         find.widgetWithText(CheckboxMenuButton, 'workbench_shell'),
         findsNothing,
       );
+    });
+  });
+
+  group('activity bar hovers (§spec:hovers)', () {
+    for (final modernUI in [true, false]) {
+      testWidgets('label each item with the shell hover, modernUI: $modernUI', (
+        tester,
+      ) async {
+        await tester.pumpWidget(_buildApp(initialModernUI: modernUI));
+        expect(find.byType(Tooltip), findsNothing);
+        final hover = tester.widget<WorkbenchHover>(
+          find.ancestor(
+            of: find.byIcon(Symbols.search_rounded),
+            matching: find.byType(WorkbenchHover),
+          ),
+        );
+        expect(hover.message, 'Search');
+        // compositeBarActions.ts / activitybarPart.ts: the hover opens on the
+        // side away from the bar's edge.
+        expect(hover.position, WorkbenchHoverPosition.right);
+      });
+    }
+
+    testWidgets('open to the left when the side bar is on the right', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _buildApp(
+          sidebarPosition: WorkbenchSidebarPosition.right,
+          onSidebarPositionChanged: (_) {},
+        ),
+      );
+      final hover = tester.widget<WorkbenchHover>(
+        find.ancestor(
+          of: find.byIcon(Symbols.search_rounded),
+          matching: find.byType(WorkbenchHover),
+        ),
+      );
+      expect(hover.position, WorkbenchHoverPosition.left);
     });
   });
 

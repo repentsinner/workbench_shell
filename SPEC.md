@@ -3771,16 +3771,36 @@ the host loaded.
 
 - Shell chrome that shows a tooltip (activity bar items, pane and
   title actions, tabs, status bar items, the notification bell) shows
-  VS Code's hover: `editorHoverWidget.background`,
+  VS Code's compact workbench hover: `editorHoverWidget.background`,
   `editorHoverWidget.foreground` and a 1px `editorHoverWidget.border`,
-  at the shell's widget radius.
+  each chaining to its `editorWidget.*` counterpart as
+  [`editorColors.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/platform/theme/common/colors/editorColors.ts)
+  registers it. The hover sets 12px text on a 19px line, pads 2px by
+  8px and casts the `shadow-lg` shadow
+  ([`hover.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/platform/hover/browser/hover.css)).
+  It rounds at 5px, and at `cornerRadius.large` under the Modern UI
+  treatment
+  ([`roundedCorners.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/roundedCorners.css)).
+- The hover opens above its item, aligned to the item's leading edge,
+  as upstream's default `HoverPosition.ABOVE` does. Activity bar hovers
+  open beside the bar instead, to the right while the side bar is on
+  the left and to the left while it is on the right
+  ([`activitybarPart.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/activitybar/activitybarPart.ts)).
 - The hover appears after VS Code's `workbench.hover.delay` default:
   1500 ms on macOS and 500 ms on Windows and Linux
-  ([`workbench.contribution.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/workbench.contribution.ts)).
-  Once one hover is showing, moving to a neighbouring item shows its
-  hover without the delay.
-- The host's own Material tooltips take the same colours through
-  `applyWorkbenchChrome` (§spec:chrome-material-theming).
+  ([`workbench.contribution.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/workbench.contribution.ts)),
+  and fades in over 100 ms. While a hover is showing, and for 200 ms
+  after it hides, the next item's hover shows without the delay, the
+  `instantHover` window of upstream's `WorkbenchHoverDelegate`
+  ([`hover.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/platform/hover/browser/hover.ts)).
+  A hiding hover disappears at once rather than fading.
+- A public `tooltip` string on a chrome widget keeps its type; the
+  widget shows that string in the shell hover.
+- The host's own Material tooltips take the same colours, text,
+  padding, placement above the target and platform delay through
+  `applyWorkbenchChrome` (§spec:chrome-material-theming). A `ThemeData`
+  carries no surface treatment, so their corners take the Modern UI
+  radius, the treatment the layout defaults to.
 
 ### Scrollbars §spec:scrollbars
 
@@ -3814,7 +3834,9 @@ the host loaded.
 theme keys the shell already resolves. A host cannot restyle the
 tooltip on an activity bar item or the scrollbar inside a pane body.
 
-**Out of scope**: rich hover content (markdown, actions, pinning), and
+**Out of scope**: rich hover content (markdown, actions, pinning), the
+pointer caret upstream's `HoverStyle.Pointer` draws on activity bar
+hovers, and
 the editor's own scrollbars, which belong to the host's editor.
 
 **Observable behavior**:
@@ -3899,6 +3921,15 @@ and makes a stale row visible on inspection.
 | `panelDefaultHeightRatio` | 1/3 | [`layout.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/layout.ts) — `PANEL_SIZE.defaultValue = … mainContainerDimension.height / 3` for a bottom panel | 1.148.0 |
 | `editorMinHeight` | 70 | [`editor.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/editor.ts) — `DEFAULT_EDITOR_MIN_DIMENSIONS = new Dimension(220, 70)` | 1.148.0 |
 | `notificationCardWidth` | 450 | [`notificationsToasts.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/notifications/notificationsToasts.ts) — `private static readonly MAX_WIDTH = 450` | 1.138.0 |
+| `hoverDelayMacOS` / `hoverDelay` | 1500 / 500 ms | [`workbench.contribution.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/workbench.contribution.ts) — `workbench.hover.delay` `default: isMacintosh ? 1500 : 500` | 1.148.0 |
+| `hoverInstantWindow` | 200 ms | [`hover.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/platform/hover/browser/hover.ts) — `WorkbenchHoverDelegate.timeLimit = 200` | 1.148.0 |
+| `hoverFadeInDuration` | 100 ms | [`hoverWidget.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/hover/hoverWidget.css) — `.monaco-hover.fade-in { animation: fadein 100ms linear }` | 1.148.0 |
+| `hoverRadius` | 5 | [`hover.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/platform/hover/browser/hover.css) — `.monaco-hover.workbench-hover { border-radius: 5px }`; under the treatment [`roundedCorners.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/roundedCorners.css) takes `.modern-ui .monaco-hover` to `cornerRadius.large` | 1.148.0 |
+| `hoverFontSize` / `hoverLineHeight` | 12 / 19 | `hover.css` — `.workbench-hover.compact { font-size: 12px }` over `.workbench-hover { line-height: 19px }` | 1.148.0 |
+| `hoverPadding` | 2 × 8 | `hover.css` — `.workbench-hover.compact .hover-contents { padding: 2px 8px }` | 1.148.0 |
+| `hoverMaxWidth` | 700 | `hover.css` — `.workbench-hover { max-width: 700px }` | 1.148.0 |
+| `hoverWindowEdgeMargin` | 2 | [`hoverWidget.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/platform/hover/browser/hoverWidget.ts) — `Constants.HoverWindowEdgeMargin = 2` | 1.148.0 |
+| `overlayShadow` | 0 0 12px, 14% black | [`style.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/media/style.css) — `--vscode-shadow-lg: 0 0 12px rgba(0, 0, 0, 0.14)`, which `hover.css` applies | 1.148.0 |
 | `iconNotificationSeverity` | 18 | [`notificationsList.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/media/notificationsList.css) — `.notification-list-item-icon { font-size: 18px }`, the one codicon the workbench draws above the 16px default | 1.148.0 |
 
 **Constants without a VS Code peer.** Some

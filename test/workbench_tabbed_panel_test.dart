@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench_shell/src/connected_tab_indicator.dart';
+import 'package:workbench_shell/src/workbench_hover.dart';
 import 'package:workbench_shell/src/workbench_surface_treatment.dart';
 import 'package:workbench_shell/src/workbench_tabbed_panel.dart';
 import 'package:workbench_shell/workbench_shell.dart';
@@ -45,6 +46,31 @@ void main() {
       expect(find.text('OUTPUT'), findsNothing);
       expect(find.text('DEBUG CONSOLE'), findsNothing);
       expect(find.text('content-a'), findsOneWidget);
+    });
+
+    testWidgets('labels the close button with the shell hover', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        wrapWithTheme(
+          SizedBox(
+            width: 400,
+            height: 300,
+            child: WorkbenchTabbedPanel(tabs: tabs(), onTogglePanel: () {}),
+          ),
+        ),
+      );
+      // §spec:hovers: shell chrome shows VS Code's hover, not a Material
+      // tooltip.
+      expect(find.byType(Tooltip), findsNothing);
+      expect(find.byTooltip('Hide Panel'), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.byIcon(Codicons.close),
+          matching: find.byType(WorkbenchHover),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('insets the tab strip at the composite-title tier', (

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../layout_constants.dart';
+import '../workbench_hover.dart';
 import '../workbench_theme.dart';
 import '../workbench_view_menu.dart';
 import 'hover_style.dart';
@@ -372,6 +373,22 @@ ThemeData applyWorkbenchChrome(ThemeData base, WorkbenchTheme chrome) {
     // through `workbenchMenuThemeData`; this gives a host's menus the same
     // hairline (§spec:chrome-material-theming).
     dividerTheme: DividerThemeData(color: chrome.menuSeparatorBackground),
+    // Host tooltips (§spec:hovers) take the hover the shell shows on its own
+    // chrome: the `editorHoverWidget.*` fill, hairline and text at the
+    // compact metrics, above the target, after the platform's
+    // `workbench.hover.delay`. A [ThemeData] carries no surface treatment, so
+    // the corners take the Modern UI radius, the treatment the layout
+    // defaults to. Flutter's tooltip already shows the next tooltip without
+    // its delay while one is open.
+    tooltipTheme: TooltipThemeData(
+      decoration: WorkbenchHoverBox.decorationFor(chrome, true),
+      textStyle: WorkbenchHoverBox.textStyleFor(chrome),
+      padding: WorkbenchLayoutConstants.hoverPadding,
+      margin: EdgeInsets.zero,
+      verticalOffset: 0,
+      preferBelow: false,
+      waitDuration: WorkbenchLayoutConstants.hoverDelayFor(base.platform),
+    ),
     // Text input (§spec:chrome-material-theming): a stock [TextField] or
     // [TextFormField] reads as VS Code's input box — `input.*` fill,
     // placeholder and hairline, dense single-line height and no floating

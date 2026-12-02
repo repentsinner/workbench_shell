@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'codicons.dart';
 import 'layout_constants.dart';
+import 'workbench_hover.dart';
 import 'workbench_theme.dart';
 import 'workbench_view_menu.dart';
 
@@ -255,7 +256,7 @@ class _WorkbenchSplitButtonState extends State<WorkbenchSplitButton> {
         ],
         builder: (context, controller, child) => Semantics(
           expanded: _menuOpen,
-          child: Tooltip(
+          child: WorkbenchHover(
             message: _disclosureTooltip,
             child: FilledButton(
               style: _halfStyle(
