@@ -41,5 +41,7 @@ export 'src/workbench_view_menu.dart'
         workbenchMenuBarStyle,
         workbenchMenuButtonStyle,
         workbenchMenuPanelChildren,
+        workbenchMenuSubmenuRowStyle,
         workbenchMenuTheme,
+        WorkbenchMenuRow,
         workbenchMenuPanelStyle;

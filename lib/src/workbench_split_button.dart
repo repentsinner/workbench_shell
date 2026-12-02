@@ -247,10 +247,7 @@ class _WorkbenchSplitButtonState extends State<WorkbenchSplitButton> {
         onClose: () => setState(() => _menuOpen = false),
         menuChildren: workbenchMenuPanelChildren([
           if (widget.addPrimaryActionToDropdown)
-            MenuItemButton(
-              onPressed: widget.onPressed,
-              child: Text(widget.label),
-            ),
+            WorkbenchMenuRow(label: widget.label, onPressed: widget.onPressed),
           ...buildMaterialMenuChildren(context, widget.actions),
         ]),
         builder: (context, controller, child) => Semantics(

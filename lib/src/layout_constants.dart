@@ -733,6 +733,23 @@ class WorkbenchLayoutConstants {
   /// [cornerRadiusLarge], the outer tier the same rule names.
   static const double menuMinWidth = 160;
 
+  /// Popup menu check mark size. `menu.ts` sets `.menu-item-check
+  /// { font-size: inherit }`, so the `Codicon.menuSelection` glyph takes the
+  /// menu's own 13px rather than the 16px codicon default.
+  static const double menuCheckIconSize = 13;
+
+  /// Popup menu leading gutter: `.menu-item-check { width: 2em }` at the
+  /// menu's 13px. Every row reserves it, checked or not, because
+  /// `.action-label` pads `0 2em`; the keybinding pads `0 2em` too, so the
+  /// same width separates it from the label and from the row's end.
+  static const double menuGutterWidth = 2 * menuCheckIconSize;
+
+  /// Gap between a submenu row's chevron and the row's end. The indicator
+  /// pads `0 1.8em` at its 16px codicon size and its glyph sets
+  /// `margin-right: -20px`, which leaves the glyph 1.8 × 16 − 20 = 8.8px
+  /// short of the end.
+  static const double menuSubmenuIndicatorEndInset = 8.8;
+
   /// 300px — welcome-view button width cap (§spec:structural-primitives).
   /// VS Code's `welcomeView.css` caps `.monaco-button` at `max-width: 300px`;
   /// a welcome button stretches full width in a narrow pane and centers at

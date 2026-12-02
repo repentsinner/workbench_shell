@@ -916,11 +916,11 @@ below the shell's Views group. The deliverable's core is the Views submenu;
 host extras are the optional, canon-aligned extension.
 
 **The overflow menu is an in-window popup, so checkmarks always render.** The
-`⋯` button opens a Material popup (Flutter `MenuAnchor` /`SubmenuButton` /
-`CheckboxMenuButton`) — the same in-window rendering §spec:menu-model already
-defines. Because this surface is never the macOS system menu bar, the
+`⋯` button opens a Material popup (Flutter `MenuAnchor` / `SubmenuButton`)
+whose Views toggles are the checkable rows §spec:menu-model defines for the
+in-window path. Because this surface is never the macOS system menu bar, the
 `PlatformMenuItem` checkmark limitation (§spec:menu-model's "✓ "
-degradation) does not apply: the Views checkboxes draw native check state on
+degradation) does not apply: the Views toggles draw upstream's check mark on
 every platform. The `⋯` glyph is the codicon `more`, the glyph VS Code's
 `toolBarMore` resolves to (§spec:chrome-icons).
 
@@ -2017,16 +2017,16 @@ state and the host updates it via the intent's `Action`. The descriptor
 tree stays platform-agnostic.
 
 **Why separate checkbox and radio types rather than one checkable with a
-radio-group discriminator.** Each maps to a distinct Material widget
-(`CheckboxMenuButton` vs `RadioMenuButton`), and the discriminated types
-let the in-window path render the semantically correct control without
-the host or shell special-casing a group flag. A radio item carries only
+radio-group discriminator.** The two draw the same check mark, as upstream
+does, but they differ in meaning: a radio row reports membership in a
+mutually exclusive group to assistive technology, and a checkbox row does
+not. The discriminated types carry that difference without the host or
+shell special-casing a group flag. A radio item carries only
 its own `selected` bool — no shared group value — because the host
 already owns the mutual exclusion (one entry reports `selected` true).
 
 **Checkmark rendering — the platform split.** True checkmarks render only
-on the in-window Material path (`CheckboxMenuButton` / `RadioMenuButton`
-/ `SubmenuButton`). Flutter's `PlatformMenuBar` (`PlatformMenuItem`)
+on the in-window path, in the row anatomy below. Flutter's `PlatformMenuBar` (`PlatformMenuItem`)
 exposes no checked field, so the macOS system menu bar cannot draw the
 native checkmark gutter; a checked entry degrades to a leading "✓ " glyph
 in the label — visible and non-mutating. Submenus need no degradation:
@@ -2040,6 +2040,35 @@ bar is the stronger macOS-native signal; trading it for a checkmark is
 rejected. The "✓ " degradation is the accepted compromise until Flutter
 exposes checked state on `PlatformMenuItem`, at which point the macOS
 path adopts it with no model change.
+
+**In-window row anatomy.** Every row the shell draws in an in-window
+popup follows upstream's `.action-menu-item` in
+[`menu.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/menu/menu.ts):
+
+- Each row reserves a 26px leading gutter (`.menu-item-check
+  { width: 2em }` at the menu's 13px, `menuGutterWidth`), checked or
+  not, and the label starts after it (`.action-label { padding: 0 2em }`).
+  Labels therefore align down the menu, submenu rows included.
+- A checked checkbox row and the selected radio row draw the codicon
+  `check` (`Codicon.menuSelection`) centred in the gutter at 13px
+  (`menuCheckIconSize`). No row draws a Material `Checkbox` or `Radio`.
+  The row reports its checked state to assistive technology, as
+  upstream sets `aria-checked`.
+- The keybinding pads 26px on each side (`.keybinding { padding: 0 2em }`)
+  and renders at 0.7 opacity, lifted to full on the highlighted row
+  (`.action-menu-item:hover .keybinding { opacity: unset }`) and dropped
+  to 0.4 on a disabled row. Its text follows
+  [`keybindingLabels.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/common/keybindingLabels.ts):
+  Ctrl, Shift, Alt, then the platform key, joined by "+" on Windows and
+  Linux, and the glyphs `⌃⇧⌥⌘` with no separator on macOS.
+- A submenu row ends its chevron 8.8px short of the row's end
+  (`menuSubmenuIndicatorEndInset`): the indicator pads `0 1.8em` at its
+  16px glyph and pulls the glyph out by `margin-right: -20px`.
+- Rows stand 24px high (`menuRowHeight`).
+
+The anatomy covers the rows the shell builds. A host's own
+`MenuItemButton` under `applyWorkbenchChrome` keeps Material's padding,
+because Flutter's menu theme cannot place a glyph in a row's padding.
 
 ---
 
@@ -3251,6 +3280,7 @@ at the same surface.
 | Panel close | `close` | [`panelActions.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/panel/panelActions.ts) — `panel-close` |
 | View pane twisty | `chevron-down` / `chevron-right` | [`viewPane.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/views/viewPane.ts) — `view-pane-container-expanded` / `-collapsed` |
 | View container `⋯` overflow | `more` | [`toolbar.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/toolbar/toolbar.ts) — `Codicon.toolBarMore`, which [`codicons.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/common/codicons.ts) maps to `more` |
+| Menu check mark | `check` | [`menu.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/menu/menu.ts) — `Codicon.menuSelection`, which `codicons.ts` maps to `check` |
 | Menu submenu indicator | `chevron-right` | [`menu.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/menu/menu.ts) — `Codicon.menuSubmenu`, which `codicons.ts` maps to `chevron-right` |
 | Split button disclosure | `chevron-down` | [`button.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/button/button.ts) — `Codicon.dropDownButton`, code point `0xeab4` in `codicons.ts` |
 | Notification severity | `error` / `warning` / `info` | [`notificationsViewer.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsViewer.ts) — `toSeverityIcon` |
@@ -3502,9 +3532,11 @@ host that composes the chrome onto its `ThemeData` is asking for its
 Material widgets to read as VS Code, and an unthemed separator resolves
 `outlineVariant`, a role the chrome overrides nothing of.
 
-A `CheckboxMenuButton` or `RadioMenuButton` row is themed like any
-other menu item, but the check or radio mark it draws belongs to the
-toggle family, which is not an owned surface. Its unselected outline
+A host's own `CheckboxMenuButton` or `RadioMenuButton` row is themed
+like any other menu item, but the check or radio mark it draws belongs to
+the toggle family, which is not an owned surface. The shell's own
+checkable rows draw upstream's check codicon instead (§spec:menu-model),
+so the boundary reaches only a host's rows. Its unselected outline
 therefore still resolves `ColorScheme.onSurfaceVariant`. Owning it
 would mean theming every `Checkbox` and `Radio` in the host's app —
 `CheckboxThemeData` has no menu scope — which is a wider claim than
@@ -3931,6 +3963,9 @@ and makes a stale row visible on inspection.
 | `panelDefaultHeightRatio` | 1/3 | [`layout.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/layout.ts) — `PANEL_SIZE.defaultValue = … mainContainerDimension.height / 3` for a bottom panel | 1.148.0 |
 | `editorMinHeight` | 70 | [`editor.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/editor.ts) — `DEFAULT_EDITOR_MIN_DIMENSIONS = new Dimension(220, 70)` | 1.148.0 |
 | `notificationCardWidth` | 450 | [`notificationsToasts.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/notifications/notificationsToasts.ts) — `private static readonly MAX_WIDTH = 450` | 1.138.0 |
+| `menuGutterWidth` | 26 | [`menu.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/menu/menu.ts) — `.menu-item-check { width: 2em }` and `.action-label, .keybinding { padding: 0 2em }` at the menu's 13px | 1.148.0 |
+| `menuCheckIconSize` | 13 | same file — `.menu-item-check { font-size: inherit }` under `.monaco-menu { font-size: 13px }` | 1.148.0 |
+| `menuSubmenuIndicatorEndInset` | 8.8 | same file — `.submenu-indicator { padding: 0 1.8em }` at the glyph's 16px, less `.submenu-indicator.codicon::before { margin-right: -20px }` | 1.148.0 |
 | `menuMinWidth` | 160 | [`menu.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/menu/menu.ts) — `getMenuWidgetCSS` `.monaco-menu { min-width: 160px }` | 1.148.0 |
 | `iconNotificationSeverity` | 18 | [`notificationsList.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/media/notificationsList.css) — `.notification-list-item-icon { font-size: 18px }`, the one codicon the workbench draws above the 16px default | 1.148.0 |
 

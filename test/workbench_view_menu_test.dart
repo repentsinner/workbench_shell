@@ -42,6 +42,11 @@ Widget _actionsHarness({
   );
 }
 
+/// The menu check mark menu.ts draws, `Codicon.menuSelection` (`check`),
+/// inside [row].
+Finder checkMarkIn(Finder row) =>
+    find.descendant(of: row, matching: find.byIcon(Codicons.check));
+
 void main() {
   // Force the non-macOS in-window path so widget tests exercise the
   // Material MenuBar instead of PlatformMenuBar (which attaches to the
@@ -159,11 +164,23 @@ void main() {
       await tester.tap(find.text('View'));
       await tester.pumpAndSettle();
 
-      for (final tab in tabs) {
-        final item = tester.widget<MenuItemButton>(
-          find.widgetWithText(MenuItemButton, tab.label),
+      // Labels follow keybindingLabels.ts: Ctrl, Shift, Alt, then the
+      // platform key, joined by "+" off macOS. The test platform is not
+      // macOS, and its meta key reads as Linux's "Super".
+      const labels = {
+        'Tasks': 'Shift+Super+M',
+        'Machine State': 'Shift+Super+Y',
+        'MDI': 'Ctrl+`',
+        'Output': 'Shift+Super+U',
+      };
+      for (final MapEntry(key: label, value: keybinding) in labels.entries) {
+        expect(
+          find.descendant(
+            of: find.widgetWithText(MenuItemButton, label),
+            matching: find.text(keybinding),
+          ),
+          findsOneWidget,
         );
-        expect(item.shortcut, tab.shortcut);
       }
 
       // Menu is still open from the inspection above. Tap each tab
@@ -248,7 +265,7 @@ void main() {
       expect(invocations, ['zen']);
     });
 
-    testWidgets('checkbox renders a CheckboxMenuButton tracking checked', (
+    testWidgets('checkbox row draws a check mark tracking checked', (
       tester,
     ) async {
       final invocations = <Object>[];
@@ -264,6 +281,11 @@ void main() {
                   label: 'Panel',
                   checked: true,
                 ),
+                WorkbenchMenuCheckbox(
+                  intent: _FocusTestTabIntent('status'),
+                  label: 'Status Bar',
+                  checked: false,
+                ),
               ],
               child: SizedBox(width: 400, height: 200),
             ),
@@ -272,16 +294,26 @@ void main() {
       );
       await tester.tap(find.text('View'));
       await tester.pumpAndSettle();
-      final checkbox = tester.widget<CheckboxMenuButton>(
-        find.widgetWithText(CheckboxMenuButton, 'Panel'),
+      expect(checkMarkIn(find.widgetWithText(MenuItemButton, 'Panel')),
+          findsOneWidget);
+      expect(
+        checkMarkIn(find.widgetWithText(MenuItemButton, 'Status Bar')),
+        findsNothing,
       );
-      expect(checkbox.value, isTrue);
+      // menu.ts draws a codicon, never a form control.
+      expect(find.byType(Checkbox), findsNothing);
+      expect(find.byType(CheckboxMenuButton), findsNothing);
+      // The row reports its state as menu.ts sets aria-checked.
+      expect(
+        tester.getSemantics(find.widgetWithText(MenuItemButton, 'Panel')),
+        isSemantics(isChecked: true, hasCheckedState: true),
+      );
       await tester.tap(find.text('Panel'));
       await tester.pumpAndSettle();
       expect(invocations.single, isA<ToggleBottomPanelIntent>());
     });
 
-    testWidgets('radio renders a RadioMenuButton tracking selected', (
+    testWidgets('radio row draws a check mark on the selected member', (
       tester,
     ) async {
       final invocations = <Object>[];
@@ -317,15 +349,18 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Align Panel'));
       await tester.pumpAndSettle();
-      final center = tester.widget<RadioMenuButton<bool>>(
-        find.widgetWithText(RadioMenuButton<bool>, 'Center'),
+      // Upstream draws a selected radio member with the same check mark a
+      // checked checkbox takes; there is no radio control.
+      expect(
+        checkMarkIn(find.widgetWithText(MenuItemButton, 'Center')),
+        findsOneWidget,
       );
-      final left = tester.widget<RadioMenuButton<bool>>(
-        find.widgetWithText(RadioMenuButton<bool>, 'Left'),
+      expect(
+        checkMarkIn(find.widgetWithText(MenuItemButton, 'Left')),
+        findsNothing,
       );
-      // Selected when value == groupValue.
-      expect(center.value == center.groupValue, isTrue);
-      expect(left.value == left.groupValue, isFalse);
+      expect(find.byType(Radio<bool>), findsNothing);
+      expect(find.byType(RadioMenuButton<bool>), findsNothing);
       await tester.tap(find.text('Left'));
       await tester.pumpAndSettle();
       expect(invocations, ['left']);
@@ -938,6 +973,164 @@ void main() {
       await tester.pumpWidget(buildSubmenuHarness());
       await tester.pumpAndSettle();
       expect(find.byIcon(Codicons.chevronRight), findsNothing);
+    });
+  });
+
+  group('WorkbenchMenuBar row anatomy (in-window)', () {
+    // menu.ts at 1.148.0: `.menu-item-check { width: 2em }` and
+    // `.action-label, .keybinding { padding: 0 2em }` at the menu's 13px,
+    // so every row reserves a 26px leading gutter whether or not it is
+    // checked, and the keybinding sits 2em in from the row's end.
+    Widget buildRowsHarness({bool panelEnabled = true}) {
+      return wrapWithTheme(
+        Actions(
+          actions: <Type, Action<Intent>>{
+            if (panelEnabled)
+              ToggleBottomPanelIntent: CallbackAction<ToggleBottomPanelIntent>(
+                onInvoke: (_) => null,
+              ),
+            _FocusTestTabIntent: CallbackAction<_FocusTestTabIntent>(
+              onInvoke: (_) => null,
+            ),
+          },
+          child: const WorkbenchMenuBar(
+            useNativeMenuBar: false,
+            entries: [
+              WorkbenchViewMenuTab(
+                intent: _FocusTestTabIntent('cmd'),
+                label: 'Command',
+              ),
+              WorkbenchMenuCheckbox(
+                intent: ToggleBottomPanelIntent(),
+                label: 'Panel',
+                checked: true,
+                shortcut: SingleActivator(
+                  LogicalKeyboardKey.keyJ,
+                  control: true,
+                ),
+              ),
+              WorkbenchMenuSubmenu(
+                label: 'Appearance',
+                children: [
+                  WorkbenchViewMenuTab(
+                    intent: _FocusTestTabIntent('zen'),
+                    label: 'Zen Mode',
+                  ),
+                ],
+              ),
+            ],
+            child: SizedBox(width: 400, height: 200),
+          ),
+        ),
+      );
+    }
+
+    double labelInset(WidgetTester tester, Type rowType, String label) {
+      // The nearest row: the strip's own SubmenuButton also encloses it.
+      final row = find.widgetWithText(rowType, label).first;
+      return tester.getTopLeft(find.text(label)).dx -
+          tester.getTopLeft(row).dx;
+    }
+
+    testWidgets('every row sets its label after the shared gutter', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildRowsHarness());
+      await tester.tap(find.text('View'));
+      await tester.pumpAndSettle();
+
+      const gutter = WorkbenchLayoutConstants.menuGutterWidth;
+      expect(gutter, 26);
+      expect(labelInset(tester, MenuItemButton, 'Command'), gutter);
+      expect(labelInset(tester, MenuItemButton, 'Panel'), gutter);
+      expect(labelInset(tester, SubmenuButton, 'Appearance'), gutter);
+    });
+
+    testWidgets('the check mark centres in the gutter at the menu font size', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildRowsHarness());
+      await tester.tap(find.text('View'));
+      await tester.pumpAndSettle();
+
+      final row = find.widgetWithText(MenuItemButton, 'Panel');
+      final check = checkMarkIn(row);
+      expect(
+        tester.widget<Icon>(check).size,
+        WorkbenchLayoutConstants.menuCheckIconSize,
+      );
+      expect(
+        tester.getCenter(check).dx - tester.getTopLeft(row).dx,
+        WorkbenchLayoutConstants.menuGutterWidth / 2,
+      );
+    });
+
+    testWidgets('the keybinding sits one gutter in from the row end', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildRowsHarness());
+      await tester.tap(find.text('View'));
+      await tester.pumpAndSettle();
+
+      final row = find.widgetWithText(MenuItemButton, 'Panel');
+      final keybinding = find.descendant(
+        of: row,
+        matching: find.text('Ctrl+J'),
+      );
+      expect(
+        tester.getTopRight(row).dx - tester.getTopRight(keybinding).dx,
+        WorkbenchLayoutConstants.menuGutterWidth,
+      );
+    });
+
+    double keybindingOpacity(WidgetTester tester) => tester
+        .widget<Opacity>(
+          find
+              .ancestor(of: find.text('Ctrl+J'), matching: find.byType(Opacity))
+              .first,
+        )
+        .opacity;
+
+    testWidgets('the keybinding dims to 0.7 and lifts under the pointer', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildRowsHarness());
+      await tester.tap(find.text('View'));
+      await tester.pumpAndSettle();
+      expect(keybindingOpacity(tester), 0.7);
+
+      final pointer = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+      );
+      addTearDown(pointer.removePointer);
+      await pointer.addPointer(location: Offset.zero);
+      await pointer.moveTo(tester.getCenter(find.text('Panel')));
+      await tester.pumpAndSettle();
+      // `.action-menu-item:hover .keybinding { opacity: unset }`.
+      expect(keybindingOpacity(tester), 1);
+    });
+
+    testWidgets('a disabled row dims its keybinding to 0.4', (tester) async {
+      await tester.pumpWidget(buildRowsHarness(panelEnabled: false));
+      await tester.tap(find.text('View'));
+      await tester.pumpAndSettle();
+      expect(keybindingOpacity(tester), 0.4);
+    });
+
+    testWidgets('the submenu chevron ends at upstream inset', (tester) async {
+      await tester.pumpWidget(buildRowsHarness());
+      await tester.tap(find.text('View'));
+      await tester.pumpAndSettle();
+
+      final row = find.widgetWithText(SubmenuButton, 'Appearance').first;
+      final chevron = find.descendant(
+        of: row,
+        matching: find.byIcon(Codicons.chevronRight),
+      );
+      expect(
+        tester.getTopRight(row).dx - tester.getTopRight(chevron).dx,
+        closeTo(WorkbenchLayoutConstants.menuSubmenuIndicatorEndInset, 0.01),
+      );
     });
   });
 

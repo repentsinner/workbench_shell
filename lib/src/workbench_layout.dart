@@ -2573,14 +2573,14 @@ class _Sidebar extends StatelessWidget {
     final hidden = resolvedHidden(activeContainerId, spec.views);
     final viewItems = <Widget>[
       for (final view in spec.views)
-        CheckboxMenuButton(
-          value: !hidden.contains(view.id),
+        WorkbenchMenuRow(
+          label: view.menuLabel ?? view.title,
+          checked: !hidden.contains(view.id),
           // A toggle closes the popup, as upstream hides a context menu once
           // any of its actions runs (contextMenuHandler.ts onActionRun).
-          onChanged: view.canHide
-              ? (_) => toggleViewVisible(activeContainerId, view, spec.views)
+          onPressed: view.canHide
+              ? () => toggleViewVisible(activeContainerId, view, spec.views)
               : null,
-          child: Text(view.menuLabel ?? view.title),
         ),
     ];
     // VS Code dissolves the `Views` submenu and inlines the toggles when it is
@@ -2591,6 +2591,7 @@ class _Sidebar extends StatelessWidget {
         ? viewItems
         : <Widget>[
             SubmenuButton(
+              style: workbenchMenuSubmenuRowStyle,
               menuChildren: workbenchMenuPanelChildren(viewItems),
               child: const Text('Views'),
             ),
