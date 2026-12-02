@@ -524,4 +524,75 @@ void main() {
       expect(service.notifications, hasLength(1));
     });
   });
+
+  group('NotificationHost chrome icons', () {
+    // notificationsViewer.ts toSeverityIcon draws error, warning, and info
+    // at 18px (notificationsList.css .notification-list-item-icon).
+    for (final (severity, icon) in [
+      (NotificationSeverity.info, Codicons.info),
+      (NotificationSeverity.warning, Codicons.warning),
+      (NotificationSeverity.error, Codicons.error),
+      (NotificationSeverity.success, Codicons.pass),
+    ]) {
+      testWidgets('a ${severity.name} card leads with its codicon', (
+        tester,
+      ) async {
+        final service = NotificationService();
+        service.show(severity: severity, message: 'M');
+        await tester.pumpWidget(_host(service));
+        await tester.pump();
+        expect(find.byIcon(icon), findsOneWidget);
+        expect(
+          tester.getSize(find.byIcon(icon)),
+          const Size.square(WorkbenchLayoutConstants.iconNotificationSeverity),
+        );
+      });
+    }
+
+    testWidgets('a progress card leads with the sync codicon', (tester) async {
+      final service = NotificationService();
+      service.showProgress(message: 'Saving');
+      await tester.pumpWidget(_host(service));
+      await tester.pump();
+      expect(find.byIcon(Codicons.sync), findsOneWidget);
+    });
+
+    testWidgets('the dismiss and Clear All actions draw 16px codicons', (
+      tester,
+    ) async {
+      final service = NotificationService();
+      service.show(severity: NotificationSeverity.info, message: 'A');
+      service.show(severity: NotificationSeverity.info, message: 'B');
+      await tester.pumpWidget(_host(service));
+      await tester.pump();
+      expect(find.byIcon(Codicons.close), findsNWidgets(2));
+      expect(find.byIcon(Codicons.clearAll), findsOneWidget);
+      expect(
+        tester.getSize(find.byIcon(Codicons.close).first),
+        const Size.square(WorkbenchLayoutConstants.iconMd),
+      );
+      expect(
+        tester.getSize(find.byIcon(Codicons.clearAll)),
+        const Size.square(WorkbenchLayoutConstants.iconMd),
+      );
+    });
+
+    testWidgets('the summary caret is a chevron that flips on expand', (
+      tester,
+    ) async {
+      final service = NotificationService();
+      for (var i = 0; i < 7; i++) {
+        service.show(severity: NotificationSeverity.info, message: 'Card $i');
+      }
+      await tester.pumpWidget(_host(service));
+      await tester.pump();
+      expect(find.byIcon(Codicons.chevronDown), findsOneWidget);
+      expect(find.byIcon(Codicons.chevronUp), findsNothing);
+
+      await tester.tap(find.text('+2 more'));
+      await tester.pump();
+      expect(find.byIcon(Codicons.chevronUp), findsOneWidget);
+      expect(find.byIcon(Codicons.chevronDown), findsNothing);
+    });
+  });
 }

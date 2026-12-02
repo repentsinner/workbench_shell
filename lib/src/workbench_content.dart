@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meta/meta.dart';
 
+import 'codicons.dart';
 import 'layout_constants.dart';
 import 'workbench_surface_treatment.dart';
 import 'workbench_theme.dart';
@@ -479,8 +479,8 @@ class _WorkbenchViewPaneState extends State<WorkbenchViewPane> {
           if (widget.collapsible)
             Icon(
               _isExpanded
-                  ? Symbols.expand_more_rounded
-                  : Symbols.chevron_right_rounded,
+                  ? Codicons.chevronDown
+                  : Codicons.chevronRight,
               size: WorkbenchLayoutConstants.iconMd,
               color: theme.descriptionForeground,
             )
@@ -502,7 +502,7 @@ class _WorkbenchViewPaneState extends State<WorkbenchViewPane> {
             Tooltip(
               message: widget.infoTooltip!,
               child: Icon(
-                Symbols.info_rounded,
+                Codicons.info,
                 size: WorkbenchLayoutConstants.iconMd,
                 color: theme.descriptionForeground,
               ),

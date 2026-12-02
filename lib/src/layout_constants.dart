@@ -137,6 +137,12 @@ class WorkbenchLayoutConstants {
   /// optical balance in the 22px-tall status bar).
   static const double iconStatusBar = 17.0;
 
+  /// Notification severity glyph — VS Code `notificationsList.css`
+  /// `.notification-list-item-icon { font-size: 18px }`, the one codicon
+  /// the workbench draws above the 16px default. Read at VS Code 1.148.0
+  /// (§spec:layout-constants-canon).
+  static const double iconNotificationSeverity = 18.0;
+
   /// Sidebar heading row height with the Modern UI treatment off — VS Code
   /// `part.css` `.part > .title { height: 35px }`, the band
   /// [modernPartTitleHeight] tightens under the treatment

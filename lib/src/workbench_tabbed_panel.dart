@@ -1,6 +1,6 @@
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'codicons.dart';
 import 'connected_tab_indicator.dart';
 import 'layout_constants.dart';
 import 'theming/hover_style.dart';
@@ -322,7 +322,7 @@ class _WorkbenchTabbedPanelState extends State<WorkbenchTabbedPanel>
 
     final Widget closeButton = IconButton(
       icon: const Icon(
-        Symbols.close_rounded,
+        Codicons.close,
         size: WorkbenchLayoutConstants.iconMd,
       ),
       color: theme.descriptionForeground,

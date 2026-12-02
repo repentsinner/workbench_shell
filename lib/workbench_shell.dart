@@ -6,6 +6,7 @@
 library;
 
 export 'src/activity_bar_item.dart';
+export 'src/codicons.dart';
 export 'src/layout_constants.dart';
 // Notification center (§spec:notification-center): service, value types, progress
 // controller, and host overlay widget.

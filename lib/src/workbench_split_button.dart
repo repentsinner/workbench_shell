@@ -1,6 +1,6 @@
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'codicons.dart';
 import 'layout_constants.dart';
 import 'workbench_theme.dart';
 import 'workbench_view_menu.dart';
@@ -272,7 +272,7 @@ class _WorkbenchSplitButtonState extends State<WorkbenchSplitButton> {
                         : controller.open()
                   : null,
               child: const Icon(
-                Symbols.expand_more_rounded,
+                Codicons.chevronDown,
                 size: WorkbenchLayoutConstants.iconMd,
               ),
             ),

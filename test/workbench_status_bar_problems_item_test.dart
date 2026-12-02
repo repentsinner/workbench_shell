@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench_shell/workbench_shell.dart';
 
@@ -26,11 +25,11 @@ void main() {
         // indicator holds its position — matches VS Code.
         expect(find.text('2'), findsOneWidget);
         expect(find.text('0'), findsOneWidget);
-        expect(find.byIcon(Symbols.error_rounded), findsOneWidget);
-        expect(find.byIcon(Symbols.warning_rounded), findsOneWidget);
+        expect(find.byIcon(Codicons.error), findsOneWidget);
+        expect(find.byIcon(Codicons.warning), findsOneWidget);
         // The info segment is omitted entirely at zero — VS Code appends
         // it "only if any".
-        expect(find.byIcon(Symbols.info_rounded), findsNothing);
+        expect(find.byIcon(Codicons.info), findsNothing);
       },
     );
 
@@ -72,7 +71,7 @@ void main() {
       );
 
       expect(find.text('5'), findsOneWidget);
-      expect(find.byIcon(Symbols.info_rounded), findsOneWidget);
+      expect(find.byIcon(Codicons.info), findsOneWidget);
     });
 
     testWidgets('invokes onTap when tapped', (tester) async {
@@ -179,9 +178,9 @@ void main() {
           tester.widget<Icon>(find.byIcon(data)).color!;
 
       // All three icons share the statusBarTextStyle color.
-      expect(colorOf(Symbols.error_rounded), const Color(0xFFAA1111));
-      expect(colorOf(Symbols.warning_rounded), const Color(0xFFAA1111));
-      expect(colorOf(Symbols.info_rounded), const Color(0xFFAA1111));
+      expect(colorOf(Codicons.error), const Color(0xFFAA1111));
+      expect(colorOf(Codicons.warning), const Color(0xFFAA1111));
+      expect(colorOf(Codicons.info), const Color(0xFFAA1111));
 
       // Second theme: different statusBarTextStyle color.
       final other = testWorkbenchTheme.copyWith(
@@ -192,9 +191,9 @@ void main() {
       await tester.pumpWidget(buildHarness(other));
       await tester.pumpAndSettle();
 
-      expect(colorOf(Symbols.error_rounded), const Color(0xFF004400));
-      expect(colorOf(Symbols.warning_rounded), const Color(0xFF004400));
-      expect(colorOf(Symbols.info_rounded), const Color(0xFF004400));
+      expect(colorOf(Codicons.error), const Color(0xFF004400));
+      expect(colorOf(Codicons.warning), const Color(0xFF004400));
+      expect(colorOf(Codicons.info), const Color(0xFF004400));
     });
   });
 }

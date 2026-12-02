@@ -110,7 +110,7 @@ void main() {
           ),
         ),
       );
-      expect(find.byIcon(Symbols.info_rounded), findsOneWidget);
+      expect(find.byIcon(Codicons.info), findsOneWidget);
     });
 
     testWidgets('omits tooltip icon when null', (tester) async {
@@ -119,7 +119,7 @@ void main() {
           const WorkbenchViewPane(title: 'Hello', child: SizedBox.shrink()),
         ),
       );
-      expect(find.byIcon(Symbols.info_rounded), findsNothing);
+      expect(find.byIcon(Codicons.info), findsNothing);
     });
   });
 
@@ -134,8 +134,8 @@ void main() {
           ),
         );
         expect(find.text('body'), findsOneWidget);
-        expect(find.byIcon(Symbols.expand_more_rounded), findsNothing);
-        expect(find.byIcon(Symbols.chevron_right_rounded), findsNothing);
+        expect(find.byIcon(Codicons.chevronDown), findsNothing);
+        expect(find.byIcon(Codicons.chevronRight), findsNothing);
       },
     );
 
@@ -151,8 +151,8 @@ void main() {
         ),
       );
       expect(find.text('body'), findsOneWidget);
-      expect(find.byIcon(Symbols.expand_more_rounded), findsNothing);
-      expect(find.byIcon(Symbols.chevron_right_rounded), findsNothing);
+      expect(find.byIcon(Codicons.chevronDown), findsNothing);
+      expect(find.byIcon(Codicons.chevronRight), findsNothing);
     });
 
     testWidgets('collapsible pane shows a leading chevron', (tester) async {
@@ -162,7 +162,7 @@ void main() {
         ),
       );
       // Expanded by default → downward chevron, body visible.
-      expect(find.byIcon(Symbols.expand_more_rounded), findsOneWidget);
+      expect(find.byIcon(Codicons.chevronDown), findsOneWidget);
       expect(find.text('body'), findsOneWidget);
     });
 
@@ -175,20 +175,20 @@ void main() {
         ),
       );
       expect(find.text('body'), findsOneWidget);
-      expect(find.byIcon(Symbols.expand_more_rounded), findsOneWidget);
+      expect(find.byIcon(Codicons.chevronDown), findsOneWidget);
 
       await tester.tap(find.text('Hello'));
       await tester.pumpAndSettle();
 
       // Collapsed → body hidden, chevron points right.
       expect(find.text('body'), findsNothing);
-      expect(find.byIcon(Symbols.chevron_right_rounded), findsOneWidget);
-      expect(find.byIcon(Symbols.expand_more_rounded), findsNothing);
+      expect(find.byIcon(Codicons.chevronRight), findsOneWidget);
+      expect(find.byIcon(Codicons.chevronDown), findsNothing);
 
       await tester.tap(find.text('Hello'));
       await tester.pumpAndSettle();
       expect(find.text('body'), findsOneWidget);
-      expect(find.byIcon(Symbols.expand_more_rounded), findsOneWidget);
+      expect(find.byIcon(Codicons.chevronDown), findsOneWidget);
     });
 
     testWidgets('starts collapsed when initiallyExpanded is false', (
@@ -204,7 +204,7 @@ void main() {
         ),
       );
       expect(find.text('body'), findsNothing);
-      expect(find.byIcon(Symbols.chevron_right_rounded), findsOneWidget);
+      expect(find.byIcon(Codicons.chevronRight), findsOneWidget);
     });
 
     testWidgets('keyboard Enter and Space toggle the pane', (tester) async {
@@ -302,7 +302,7 @@ void main() {
       await tester.pumpWidget(build(false));
       await tester.pumpAndSettle();
       expect(find.text('body'), findsNothing);
-      expect(find.byIcon(Symbols.chevron_right_rounded), findsOneWidget);
+      expect(find.byIcon(Codicons.chevronRight), findsOneWidget);
     });
   });
 
@@ -778,7 +778,7 @@ void main() {
       // header toggle).
       expect(tapped, 1);
       expect(find.text('body'), findsOneWidget);
-      expect(find.byIcon(Symbols.expand_more_rounded), findsOneWidget);
+      expect(find.byIcon(Codicons.chevronDown), findsOneWidget);
     });
 
     testWidgets('header layout order: twisty -> title -> infoTooltip -> '
@@ -795,10 +795,10 @@ void main() {
         ),
       );
       final twistyX = tester
-          .getCenter(find.byIcon(Symbols.expand_more_rounded))
+          .getCenter(find.byIcon(Codicons.chevronDown))
           .dx;
       final titleX = tester.getCenter(find.text('Hello')).dx;
-      final infoX = tester.getCenter(find.byIcon(Symbols.info_rounded)).dx;
+      final infoX = tester.getCenter(find.byIcon(Codicons.info)).dx;
       final actionX = tester.getCenter(find.byKey(actionKey)).dx;
       expect(twistyX, lessThan(titleX));
       expect(titleX, lessThan(infoX));
