@@ -74,6 +74,28 @@ class WorkbenchLayoutConstants {
   /// `COMPACT_DENSITY_FLOATING_BOTTOM_PADDING = 4`.
   static const double compactStatusBarFloatingSkirt = 4.0;
 
+  /// Horizontal padding inside a status bar item's label, the box its hover
+  /// and press fills cover. VS Code `statusbarpart.css`
+  /// `.statusbar-item-label { padding: 0 5px }`.
+  static const double statusBarItemLabelPadding = 5.0;
+
+  /// Horizontal margin outside a status bar item's label, so two neighbouring
+  /// fills never touch. VS Code `statusbarpart.css`
+  /// `.statusbar-item-label { margin-left: 3px; margin-right: 3px }`.
+  static const double statusBarItemMargin = 3.0;
+
+  /// Outer padding of the first leading and last trailing status bar items
+  /// with the Modern UI treatment off. VS Code `statusbarpart.css`
+  /// `.statusbar-item.left.first-visible-item { padding-left: 2px }`, mirrored
+  /// on the right for the last item.
+  static const double statusBarEdgeItemOuterPadding = 2.0;
+
+  /// Label padding of the first leading and last trailing status bar items
+  /// with the Modern UI treatment off, which drop their label margin to attach
+  /// to the corners. VS Code `statusbarpart.css` `first-visible-item >
+  /// .statusbar-item-label { padding-left: 8px; padding-right: 8px }`.
+  static const double statusBarEdgeLabelPadding = 8.0;
+
   /// Centered-layout default margin ratio per side (§spec:editing-modes). VS
   /// Code's `centeredViewLayout.ts` `defaultState` uses `leftMarginRatio =
   /// rightMarginRatio = 0.1909` — the golden-ratio split that leaves the editor
@@ -133,9 +155,9 @@ class WorkbenchLayoutConstants {
   /// 48px bar width).
   static const double iconActivityBar = 30.0;
 
-  /// Status bar icon size (17px — between iconMd and iconLg for
-  /// optical balance in the 22px-tall status bar).
-  static const double iconStatusBar = 17.0;
+  /// Status bar icon size. VS Code `statusbarpart.css` sizes no status bar
+  /// codicon, so it renders at the `codicon.css` default of 16px.
+  static const double iconStatusBar = 16.0;
 
   /// Notification severity glyph — VS Code `notificationsList.css`
   /// `.notification-list-item-icon { font-size: 18px }`, the one codicon
