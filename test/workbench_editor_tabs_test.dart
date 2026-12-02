@@ -140,6 +140,37 @@ void main() {
       expect(decoration.border, isNull);
     });
 
+    testWidgets('editorGroupHeader.border rules the foot of the strip over '
+        'the tabs', (tester) async {
+      // editorGroupView.ts paints `editorGroupHeader.border || contrastBorder`
+      // as a 1px `::after` at z-index 9, above the tabs, so a high-contrast
+      // theme separates the strip from the editor (§spec:high-contrast).
+      const red = Color(0xFFFF0000);
+      await tester.pumpWidget(
+        _layout(
+          editorTabs: [_tab('a'), _tab('b')],
+          theme: testWorkbenchTheme.copyWith(editorGroupHeaderBorder: red),
+        ),
+      );
+      final rule = tester.widget<DecoratedBox>(
+        find.byKey(const ValueKey('editor-tab-strip-header-border')),
+      );
+      expect(rule.position, DecorationPosition.foreground);
+      final border = (rule.decoration as BoxDecoration).border! as Border;
+      expect(border.bottom.color, red);
+      expect(border.bottom.width, 1);
+    });
+
+    testWidgets('no rule under the strip without editorGroupHeader.border', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_layout(editorTabs: [_tab('a'), _tab('b')]));
+      expect(
+        find.byKey(const ValueKey('editor-tab-strip-header-border')),
+        findsNothing,
+      );
+    });
+
     testWidgets('the strip repaints apart from the editor content', (
       tester,
     ) async {

@@ -170,6 +170,59 @@ void main() {
       expect(map.baseType, 'vs-dark');
     });
 
+    // colorThemeData.ts maps the four base types to four ColorSchemes, and
+    // theme.ts counts high-contrast dark as dark (§spec:high-contrast).
+    test('keeps hc-black as the high-contrast dark type', () {
+      final map = loader.parse(
+        '{"name": "HC", "type": "hc-black", "colors": {}}',
+      );
+      expect(map.baseType, 'hc-black');
+      expect(map.themeType, VscodeThemeType.highContrastDark);
+      expect(map.isDark, isTrue);
+      expect(map.isHighContrast, isTrue);
+    });
+
+    test('keeps hc-light as the high-contrast light type', () {
+      final map = loader.parse(
+        '{"name": "HC Light", "type": "hc-light", "colors": {}}',
+      );
+      expect(map.baseType, 'hc-light');
+      expect(map.themeType, VscodeThemeType.highContrastLight);
+      expect(map.isDark, isFalse);
+      expect(map.isHighContrast, isTrue);
+    });
+
+    test('infers a high-contrast type from uiTheme', () {
+      expect(
+        loader.parse('{"name": "X", "uiTheme": "hc-black"}').themeType,
+        VscodeThemeType.highContrastDark,
+      );
+      expect(
+        loader.parse('{"name": "X", "uiTheme": "hc-light"}').themeType,
+        VscodeThemeType.highContrastLight,
+      );
+    });
+
+    test('dark and light themes are not high contrast', () {
+      final dark = loader.parse('{"name": "D", "type": "dark"}');
+      final light = loader.parse('{"name": "L", "type": "vs"}');
+      expect(dark.themeType, VscodeThemeType.dark);
+      expect(dark.isHighContrast, isFalse);
+      expect(light.themeType, VscodeThemeType.light);
+      expect(light.isHighContrast, isFalse);
+    });
+
+    test('high-contrast token theme defaults to the registry foreground', () {
+      // editorColors.ts: editor.foreground is white in hcDark and
+      // `foreground` (#292929) in hcLight.
+      expect(
+        loader.parse('{"name": "X", "type": "hc-black"}')
+            .resolvedTokenTheme
+            .defaultForeground,
+        const Color(0xFFFFFFFF),
+      );
+    });
+
     test('handles colors with alpha channel', () {
       const json = '''
       {

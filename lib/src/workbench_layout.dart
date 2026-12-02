@@ -2180,7 +2180,7 @@ class _BaseActivityBarIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final indicator = BorderSide(
-      color: active ? theme.activityBarForeground : Colors.transparent,
+      color: active ? theme.activityBarActiveBorder : Colors.transparent,
       width: WorkbenchLayoutConstants.activityBarIndicatorWidth,
     );
     final onRight = position == WorkbenchSidebarPosition.right;

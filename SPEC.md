@@ -3686,9 +3686,13 @@ loads a theme file therefore cannot produce a high-contrast workbench.
 **Theme type**: a theme's type comes from its VS Code base type
 (`vs`, `vs-dark`, `hc-black`, `hc-light`), as upstream's
 [`colorThemeData.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/services/themes/common/colorThemeData.ts)
-maps it. High-contrast dark counts as dark wherever the shell asks only
-for brightness. Every `WorkbenchTheme` default resolves per type, from
+maps it. `VscodeColorMap.themeType` and `WorkbenchTheme.themeType` carry
+it as a four-value `VscodeThemeType`. High-contrast dark counts as dark
+wherever the shell asks only for brightness, so `isDark` keeps its
+two-way answer. Every `WorkbenchTheme` default resolves per type, from
 the registry's `{dark, light, hcDark, hcLight}` row for that key.
+A registry default of null resolves to no colour: a nullable token stays
+null, and a non-nullable fill resolves to transparent.
 
 **Contrast tokens**: `WorkbenchTheme` carries `contrastBorder` and
 `contrastActiveBorder`. Both are unset outside high contrast. In high
@@ -3697,7 +3701,14 @@ contrast `contrastBorder` defaults to #6FC3DF (dark) or #0F4A85
 borders whose registry default is `contrastBorder` in high contrast
 (`activityBar.border`, `sideBar.border`, `panel.border`,
 `statusBar.border`, `tab.border`, `editorGroupHeader.border`,
-`surface.border` and others) resolve to it.
+`surface.border`, `titleBar.border`, `notificationToast.border` and
+others) resolve to it. The base activity bar's active indicator reads
+`activityBar.activeBorder`, which is `activityBar.foreground` outside
+high contrast and `contrastBorder` in it. The editor tab strip draws a
+1px `editorGroupHeader.border` rule across its foot, above the tabs,
+falling back to `contrastBorder` as
+[`editorGroupView.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/editorGroupView.ts)
+does.
 
 **Drawing rules**: a set `contrastActiveBorder` switches the chrome from
 fills to outlines, as upstream's theming participants do:

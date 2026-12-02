@@ -2402,4 +2402,180 @@ void main() {
       expect(dark().buttonBorder, transparent);
     });
   });
+
+  group('WorkbenchTheme high-contrast defaults (§spec:high-contrast)', () {
+    // Registry rows from colorUtils.ts ColorDefaults {dark, light, hcDark,
+    // hcLight}: baseColors.ts, inputColors.ts, miscColors.ts, menuColors.ts,
+    // editorColors.ts and workbench/common/theme.ts at 1.148.0.
+    WorkbenchTheme of(String type, [Map<String, Color> colors = const {}]) =>
+        WorkbenchTheme.fromVscodeColorMap(
+          VscodeColorMap(name: type, baseType: type, colors: colors),
+        );
+    const transparent = Color(0x00000000);
+    const hcDarkBorder = Color(0xFF6FC3DF);
+    const hcLightBorder = Color(0xFF0F4A85);
+
+    test('carries the theme type', () {
+      expect(of('vs-dark').themeType, VscodeThemeType.dark);
+      expect(of('vs').themeType, VscodeThemeType.light);
+      expect(of('hc-black').themeType, VscodeThemeType.highContrastDark);
+      expect(of('hc-light').themeType, VscodeThemeType.highContrastLight);
+      expect(of('hc-black').themeType.isDark, isTrue);
+      expect(of('hc-light').themeType.isDark, isFalse);
+    });
+
+    test('contrast tokens are unset outside high contrast', () {
+      for (final type in ['vs-dark', 'vs']) {
+        expect(of(type).contrastBorder, isNull, reason: type);
+        expect(of(type).contrastActiveBorder, isNull, reason: type);
+      }
+    });
+
+    test('contrast tokens resolve their high-contrast defaults', () {
+      final d = of('hc-black');
+      expect(d.contrastBorder, hcDarkBorder);
+      expect(d.focusBorder, const Color(0xFFF38518));
+      expect(d.contrastActiveBorder, d.focusBorder);
+      final l = of('hc-light');
+      expect(l.contrastBorder, hcLightBorder);
+      expect(l.focusBorder, const Color(0xFF006BBD));
+      expect(l.contrastActiveBorder, l.focusBorder);
+    });
+
+    test('a theme that sets the contrast tokens keeps them in any type', () {
+      const red = Color(0xFFFF0000);
+      const green = Color(0xFF00FF00);
+      final t = of('vs-dark', {
+        'contrastBorder': red,
+        'contrastActiveBorder': green,
+      });
+      expect(t.contrastBorder, red);
+      expect(t.contrastActiveBorder, green);
+    });
+
+    test('chrome borders resolve to contrastBorder in high contrast', () {
+      for (final (type, border) in [
+        ('hc-black', hcDarkBorder),
+        ('hc-light', hcLightBorder),
+      ]) {
+        final t = of(type);
+        expect(t.activityBarBorder, border, reason: type);
+        expect(t.activityBarActiveBorder, border, reason: type);
+        expect(t.sideBarBorder, border, reason: type);
+        expect(t.panelBorder, border, reason: type);
+        expect(t.statusBarBorder, border, reason: type);
+        expect(t.tabBorder, border, reason: type);
+        expect(t.editorGroupBorder, border, reason: type);
+        expect(t.editorGroupHeaderBorder, border, reason: type);
+        expect(t.surfaceBorder, border, reason: type);
+        expect(t.modernPanelBorder, border, reason: type);
+        expect(t.menuBarBorder, border, reason: type);
+        expect(t.menuBorder, border, reason: type);
+        expect(t.notificationBorder, border, reason: type);
+        expect(t.inputBorder, border, reason: type);
+        expect(t.dropdownBorder, border, reason: type);
+        expect(t.buttonBorder, border, reason: type);
+        expect(t.sideBarSectionHeaderBorder, border, reason: type);
+      }
+    });
+
+    test('editorGroupHeader.border and activityBar.activeBorder outside '
+        'high contrast', () {
+      final d = of('vs-dark');
+      expect(d.editorGroupHeaderBorder, isNull);
+      expect(d.activityBarActiveBorder, d.activityBarForeground);
+      const red = Color(0xFFFF0000);
+      expect(
+        of('vs-dark', {'editorGroupHeader.border': red})
+            .editorGroupHeaderBorder,
+        red,
+      );
+      expect(
+        of('vs-dark', {'activityBar.activeBorder': red})
+            .activityBarActiveBorder,
+        red,
+      );
+    });
+
+    test('high-contrast dark resolves its foregrounds and fills', () {
+      final t = of('hc-black');
+      expect(t.foreground, const Color(0xFFFFFFFF));
+      expect(t.iconForeground, const Color(0xFFFFFFFF));
+      expect(t.editorBackground, const Color(0xFF000000));
+      expect(t.sideBarBackground, const Color(0xFF000000));
+      expect(t.activityBarBackground, const Color(0xFF000000));
+      expect(t.workbenchBackdrop, const Color(0xFF000000));
+      expect(t.surfaceBackground, t.sideBarBackground);
+      expect(t.tabActiveForeground, const Color(0xFFFFFFFF));
+      expect(t.tabInactiveForeground, const Color(0xFFFFFFFF));
+      expect(t.panelTitleInactiveForeground, const Color(0xFFFFFFFF));
+      expect(t.accentForeground, const Color(0xFF21A6FF));
+      expect(t.warningForeground, const Color(0xFFFFD370));
+      // Hover fills the registry leaves null in high contrast.
+      expect(t.toolbarHoverBackground, transparent);
+      expect(t.menuBarHoverBackground, transparent);
+      expect(t.inputOptionHoverBackground, transparent);
+      expect(t.sideBarSectionHeaderBackground, isNull);
+      // list.hoverBackground keeps a 10% white fill in hcDark.
+      expect(
+        t.listHoverBackground,
+        const Color(0xFFFFFFFF).withValues(alpha: 0.1),
+      );
+      // Outlines, not fills.
+      expect(t.menuSelectionBorder, t.contrastActiveBorder);
+      expect(t.tabDragAndDropBorder, t.contrastActiveBorder);
+      expect(t.sashGripForeground, t.foreground);
+      expect(t.tabActiveBorderTop, isNull);
+    });
+
+    test('high-contrast light resolves its foregrounds and fills', () {
+      final t = of('hc-light');
+      expect(t.foreground, const Color(0xFF292929));
+      expect(t.editorBackground, const Color(0xFFFFFFFF));
+      expect(t.workbenchBackdrop, const Color(0xFFFFFFFF));
+      expect(t.statusBarForeground, const Color(0xFF292929));
+      expect(t.activityBarForeground, const Color(0xFF292929));
+      expect(t.tabActiveBorderTop, const Color(0xFFB5200D));
+      expect(t.tabBarIndicatorColor, const Color(0xFFB5200D));
+      expect(t.errorForeground, const Color(0xFFB5200D));
+      expect(t.successForeground, const Color(0xFF007100));
+      expect(t.badgeBackground, hcLightBorder);
+      expect(t.buttonBackground, hcLightBorder);
+      expect(t.buttonHoverBackground, t.buttonBackground);
+    });
+
+    test('a hc-light theme does not take light defaults', () {
+      expect(of('hc-light').foreground, isNot(of('vs').foreground));
+      expect(of('hc-light').focusBorder, isNot(of('vs').focusBorder));
+    });
+
+    test('new tokens take part in copyWith, lerp and equality', () {
+      final base = of('vs-dark');
+      const c = Color(0xFF654321);
+      final changed = base.copyWith(
+        contrastBorder: c,
+        contrastActiveBorder: c,
+        activityBarActiveBorder: c,
+        editorGroupHeaderBorder: c,
+        themeType: VscodeThemeType.highContrastDark,
+      );
+      expect(changed.contrastBorder, c);
+      expect(changed.contrastActiveBorder, c);
+      expect(changed.activityBarActiveBorder, c);
+      expect(changed.editorGroupHeaderBorder, c);
+      expect(changed.themeType, VscodeThemeType.highContrastDark);
+      expect(changed, isNot(base));
+      expect(changed.hashCode, isNot(base.hashCode));
+      final lerped = base.lerp(changed, 1);
+      expect(lerped.contrastBorder, c);
+      expect(lerped.contrastActiveBorder, c);
+      expect(lerped.activityBarActiveBorder, c);
+      expect(lerped.editorGroupHeaderBorder, c);
+      expect(lerped.themeType, VscodeThemeType.highContrastDark);
+      expect(
+        base.copyWith(themeType: VscodeThemeType.light),
+        isNot(base),
+      );
+    });
+  });
 }
