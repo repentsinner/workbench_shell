@@ -71,6 +71,12 @@ void main() {
   testWidgets('example renders five canonical panels and Problems content', (
     tester,
   ) async {
+    // Wide enough for every panel tab: a narrower strip moves the tabs that
+    // do not fit into Additional Views (§spec:activity-bar-overflow).
+    tester.view
+      ..physicalSize = const Size(2400, 900)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(const WorkbenchExampleApp());
     await tester.pumpAndSettle();
 
