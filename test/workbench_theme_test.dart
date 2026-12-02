@@ -2131,4 +2131,40 @@ void main() {
       }
     });
   });
+  group('WorkbenchTheme scrollbar shadow (§spec:scrollbars)', () {
+    test('falls back to the registry default', () {
+      // miscColors.ts: scrollbar.shadow #000000 dark / #DDDDDD light.
+      final dark = WorkbenchTheme.fromVscodeColorMap(
+        const VscodeColorMap(name: 'D', baseType: 'vs-dark', colors: {}),
+      );
+      final light = WorkbenchTheme.fromVscodeColorMap(
+        const VscodeColorMap(name: 'L', baseType: 'vs', colors: {}),
+      );
+      expect(dark.scrollbarShadow, const Color(0xFF000000));
+      expect(light.scrollbarShadow, const Color(0xFFDDDDDD));
+    });
+
+    test('reads the theme key', () {
+      final theme = WorkbenchTheme.fromVscodeColorMap(
+        loader.parse('''
+        {
+          "name": "Shadow",
+          "type": "vs-dark",
+          "colors": { "scrollbar.shadow": "#010203" }
+        }
+        '''),
+      );
+      expect(theme.scrollbarShadow, const Color(0xFF010203));
+    });
+
+    test('copyWith, lerp and equality carry the token', () {
+      final base = WorkbenchTheme.fromVscodeColorMap(
+        const VscodeColorMap(name: 'X', baseType: 'vs-dark', colors: {}),
+      );
+      final changed = base.copyWith(scrollbarShadow: const Color(0xFFFF0000));
+      expect(changed, isNot(base));
+      expect(changed.hashCode, isNot(base.hashCode));
+      expect(base.lerp(changed, 1), changed);
+    });
+  });
 }

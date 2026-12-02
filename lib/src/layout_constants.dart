@@ -378,7 +378,7 @@ class WorkbenchLayoutConstants {
   /// the tabs overflow.
   /// [`scrollbarState.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/base/browser/ui/scrollbar/scrollbarState.ts)
   /// `MINIMUM_SLIDER_SIZE`.
-  static const double editorTabScrollbarMinSliderSize = 20.0;
+  static const double editorTabScrollbarMinSliderSize = scrollbarMinSliderSize;
 
   /// How long the scrollbar stays after a scroll the pointer is not over.
   /// [`scrollableElement.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/base/browser/ui/scrollbar/scrollableElement.ts)
@@ -760,4 +760,29 @@ class WorkbenchLayoutConstants {
 
   /// 4px — progress bar track height inside a notification card.
   static const double notificationProgressBarHeight = 4.0;
+
+  // ==================== SCROLLBARS (§spec:scrollbars) ====================
+
+  /// 10px — the scrollbar in a shell scroll region off the Modern UI
+  /// treatment.
+  /// [`scrollableElement.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/scrollbar/scrollableElement.ts)
+  /// `DEFAULT_SCROLLBAR_SIZE = 10`.
+  static const double scrollbarSize = 10.0;
+
+  /// 8px — the scrollbar under the treatment.
+  /// [`modernUI.contribution.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/modernUI.contribution.ts)
+  /// `MODERN_UI_SCROLLBAR_SIZE = 8`.
+  static const double modernScrollbarSize = 8.0;
+
+  /// Shortest a scrollbar's slider gets, so it stays a target however far the
+  /// content overflows.
+  /// [`scrollbarState.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/scrollbar/scrollbarState.ts)
+  /// `MINIMUM_SLIDER_SIZE = 20`.
+  static const double scrollbarMinSliderSize = 20.0;
+
+  /// 3px — the strip along a scrolled region's top edge that carries
+  /// `scrollbar.shadow`.
+  /// [`scrollbars.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/scrollbar/media/scrollbars.css)
+  /// `.shadow.top { height: 3px }`.
+  static const double scrollbarShadowHeight = 3.0;
 }
