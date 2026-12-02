@@ -210,6 +210,88 @@ void main() {
       expect(activeIds.last, 'b');
     });
 
+    // `compositePart.ts` swaps panel composites by taking one container off
+    // the DOM and showing the other; nothing slides between them.
+    testWidgets('a tapped tab shows its content on the next frame', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        wrapWithTheme(
+          SizedBox(
+            width: 400,
+            height: 300,
+            child: WorkbenchTabbedPanel(tabs: tabs(), onTogglePanel: () {}),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('Debug Console'));
+      await tester.pump();
+
+      expect(find.text('content-b'), findsOneWidget);
+      expect(find.text('content-a'), findsNothing);
+      final content = tester.getRect(find.text('content-b'));
+      final panel = tester.getRect(find.byType(WorkbenchTabbedPanel));
+      expect(content.left, panel.left);
+      // The indicator has already landed on the tapped tab.
+      final controller = tester.widget<TabBar>(find.byType(TabBar)).controller!;
+      expect(controller.animation!.value, 1.0);
+    });
+
+    testWidgets('a focused tab shows its content on the next frame', (
+      tester,
+    ) async {
+      ValueChanged<String>? focus;
+      await tester.pumpWidget(
+        wrapWithTheme(
+          SizedBox(
+            width: 400,
+            height: 300,
+            child: WorkbenchTabbedPanel(
+              tabs: tabs(),
+              onTogglePanel: () {},
+              onRegisterFocusTab: (f) => focus = f,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      focus!('b');
+      await tester.pump();
+
+      expect(find.text('content-b'), findsOneWidget);
+      expect(find.text('content-a'), findsNothing);
+      final controller = tester.widget<TabBar>(find.byType(TabBar)).controller!;
+      expect(controller.animation!.value, 1.0);
+    });
+
+    testWidgets('dragging the content does not switch tabs', (tester) async {
+      final activeIds = <String>[];
+      await tester.pumpWidget(
+        wrapWithTheme(
+          SizedBox(
+            width: 400,
+            height: 300,
+            child: WorkbenchTabbedPanel(
+              tabs: tabs(),
+              onTogglePanel: () {},
+              onActiveTabChanged: activeIds.add,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.fling(find.text('content-a'), const Offset(-300, 0), 2000);
+      await tester.pumpAndSettle();
+
+      expect(activeIds, ['a']);
+      expect(find.text('content-a'), findsOneWidget);
+      expect(find.text('content-b'), findsNothing);
+    });
+
     testWidgets('close button fires onTogglePanel', (tester) async {
       var toggled = 0;
       await tester.pumpWidget(
