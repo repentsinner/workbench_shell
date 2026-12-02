@@ -3693,6 +3693,30 @@ void main() {
       expect((panel.border! as Border).top.color, panelSeam);
     });
 
+    testWidgets('paints the base indicator in activityBar.activeBorder', (
+      tester,
+    ) async {
+      // theme.ts registers activityBar.activeBorder apart from the icon
+      // colour; high contrast sets it to contrastBorder (§spec:high-contrast).
+      const red = Color(0xFFFF0000);
+      await tester.pumpWidget(
+        _buildApp(
+          initialModernUI: false,
+          theme: _testTheme.copyWith(activityBarActiveBorder: red),
+        ),
+      );
+      final active = tester.widget<Container>(
+        find
+            .ancestor(
+              of: find.byIcon(Symbols.folder_rounded),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      final border = (active.decoration! as BoxDecoration).border! as Border;
+      expect(border.left.color, red);
+    });
+
     testWidgets('marks the active activity bar item with the base left-border '
         'indicator', (tester) async {
       // The fixture theme leaves `activityBar.border` null, so the bar draws no

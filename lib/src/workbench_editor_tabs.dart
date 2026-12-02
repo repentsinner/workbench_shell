@@ -1062,9 +1062,26 @@ class _EditorTabStripState extends State<EditorTabStrip>
                   ),
                 )
               : BoxDecoration(color: theme.editorGroupHeaderTabsBackground),
-          child: content,
+          child: _headerBorder(metrics, content),
         ),
       ),
+    );
+  }
+
+  /// The base strip's foot rule: `editorGroupView.ts` paints
+  /// `editorGroupHeader.border || contrastBorder` as a 1px `::after` at
+  /// z-index 9 (`editorgroupview.css`), so it lands over the tabs. The
+  /// connected strip draws its own separator.
+  Widget _headerBorder(_EditorTabMetrics metrics, Widget content) {
+    final color = widget.theme.editorGroupHeaderBorder;
+    if (metrics.connected || color == null) return content;
+    return DecoratedBox(
+      key: const ValueKey('editor-tab-strip-header-border'),
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: color)),
+      ),
+      child: content,
     );
   }
 

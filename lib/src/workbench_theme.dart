@@ -17,6 +17,29 @@ import 'theming/vscode_color_map.dart';
 /// Install as a [ThemeExtension] on the app's [ThemeData]. Shell
 /// widgets and primitives access it via [WorkbenchThemeExtension.of].
 class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
+  // ---- Theme type and contrast (§spec:high-contrast) ----
+
+  /// The VS Code theme type the tokens resolved for. A theme built by
+  /// [WorkbenchTheme.fromVscodeColorMap] carries its map's type; a hand-built
+  /// theme that names none is high contrast when it sets
+  /// [contrastActiveBorder], and dark or light by the tone of its editor
+  /// background. Ask [VscodeThemeType.isDark] for brightness alone.
+  VscodeThemeType get themeType =>
+      _themeType ?? _inferThemeType(surfaceTone, contrastActiveBorder);
+  final VscodeThemeType? _themeType;
+
+  /// Extra border around every part, separating it from its neighbours.
+  /// VS Code `contrastBorder`, registered null outside high contrast and
+  /// #6FC3DF (dark) or #0F4A85 (light) in it. Chrome borders whose
+  /// high-contrast default is `contrastBorder` resolve to this.
+  final Color? contrastBorder;
+
+  /// Extra outline around active and hovered elements. VS Code
+  /// `contrastActiveBorder`, registered null outside high contrast and
+  /// `focusBorder` in it. The chrome draws outlines instead of fills
+  /// whenever this is set, whatever the theme type (§spec:high-contrast).
+  final Color? contrastActiveBorder;
+
   // ---- Activity bar ----
   final Color activityBarBackground;
 
@@ -30,6 +53,12 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
 
   final Color activityBarForeground;
   final Color activityBarInactiveForeground;
+
+  /// The base activity bar's left-edge indicator on the active item. VS Code
+  /// `activityBar.activeBorder`, registered as `activityBar.foreground` in
+  /// dark and light themes and `contrastBorder` in high contrast. Optional
+  /// on the constructor, falling back to [activityBarForeground].
+  final Color activityBarActiveBorder;
 
   /// Fill behind the selected activity bar icon. VS Code
   /// `modernActivityBarItem.activeBackground`, which defaults through
@@ -149,6 +178,12 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
   /// Fill behind the editor tab strip — VS Code
   /// `editorGroupHeader.tabsBackground`.
   final Color editorGroupHeaderTabsBackground;
+
+  /// Rule under the editor tab strip — VS Code `editorGroupHeader.border`,
+  /// which `editorGroupView.ts` falls back to `contrastBorder`. Null outside
+  /// high contrast unless the theme sets either key; the strip then draws no
+  /// rule.
+  final Color? editorGroupHeaderBorder;
 
   final Color tabActiveBackground;
   final Color tabInactiveBackground;
@@ -798,7 +833,14 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? connectedTabStripBackground,
     Color? modernPanelBorder,
     this._connectedEditorTabHoverBackground,
-  }) : tabDivider = tabDivider ?? tabBorder,
+    this._themeType,
+    this.contrastBorder,
+    this.contrastActiveBorder,
+    Color? activityBarActiveBorder,
+    this.editorGroupHeaderBorder,
+  }) : activityBarActiveBorder =
+           activityBarActiveBorder ?? activityBarForeground,
+       tabDivider = tabDivider ?? tabBorder,
        connectedTabStripBackground =
            connectedTabStripBackground ?? editorGroupHeaderTabsBackground,
        modernPanelBorder =
@@ -824,6 +866,23 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
   /// reuse it without re-deriving the formula.
   static double hctToneFor(Color color) => Hct.fromInt(color.toARGB32()).tone;
 
+  /// HCT tone at or above which a hand-built theme's editor background
+  /// reads as light: the midpoint of the 0–100 tone scale.
+  static const double _lightSurfaceToneFloor = 50;
+
+  static VscodeThemeType _inferThemeType(
+    double surfaceTone,
+    Color? contrastActiveBorder,
+  ) {
+    final dark = surfaceTone < _lightSurfaceToneFloor;
+    if (contrastActiveBorder != null) {
+      return dark
+          ? VscodeThemeType.highContrastDark
+          : VscodeThemeType.highContrastLight;
+    }
+    return dark ? VscodeThemeType.dark : VscodeThemeType.light;
+  }
+
   /// Share of `foreground` `connectedEditorTabs.css` mixes into the strip for
   /// a hovered inactive tab: `color-mix(in srgb, foreground 6%, strip)`.
   static const double _connectedTabHoverForegroundShare = 0.06;
@@ -840,7 +899,10 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
   /// Build a [WorkbenchTheme] from a parsed VS Code color theme.
   ///
   /// Resolves every chrome token with sensible fallbacks so themes
-  /// that omit tokens still produce a valid workbench theme.
+  /// that omit tokens still produce a valid workbench theme. Each fallback
+  /// is VS Code's registry default for the map's [VscodeColorMap.themeType],
+  /// so a high-contrast theme resolves high-contrast defaults
+  /// (§spec:high-contrast).
   ///
   /// [chromeFontFamily] overrides the default platform UI sans used
   /// across chrome semantic text styles (sidebar headings, panel tab
@@ -862,125 +924,240 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     String? editorFontFamily,
     double? editorFontSize,
   }) {
-    // Base-type-aware fallback: picks the correct default for dark vs
-    // light themes. Values sourced from VS Code's color registry in
+    // Every default resolves from the registry row for the map's theme type
+    // — colorUtils.ts `ColorDefaults {dark, light, hcDark, hcLight}`, which
+    // `resolveDefaultColor` indexes by `theme.type`. Values are sourced from
     // src/vs/workbench/common/theme.ts and
-    // src/vs/platform/theme/common/colors/*.ts.
-    T dl<T>(T dark, T light) => map.isDark ? dark : light;
+    // src/vs/platform/theme/common/colors/*.ts (§spec:high-contrast).
+    final type = map.themeType;
+    T pick<T>(T dark, T light, T hcDark, T hcLight) {
+      switch (type) {
+        case VscodeThemeType.dark:
+          return dark;
+        case VscodeThemeType.light:
+          return light;
+        case VscodeThemeType.highContrastDark:
+          return hcDark;
+        case VscodeThemeType.highContrastLight:
+          return hcLight;
+      }
+    }
+
+    const transparent = Color(0x00000000);
+    const black = Color(0xFF000000);
+    const white = Color(0xFFFFFFFF);
+    // baseColors.ts: the high-contrast light accent several registry rows
+    // share (contrastBorder, button.background, badge.background, ...).
+    const hcLightBlue = Color(0xFF0F4A85);
+    // theme.ts: the high-contrast light red of the active tab, panel title and
+    // focused activity bar rules; baseColors.ts gives errorForeground the same.
+    const hcLightRed = Color(0xFFB5200D);
 
     // VS Code `baseColors.ts` registers `foreground` dark #CCCCCC /
-    // light #616161. The light default was #000000 here, which no theme
-    // shows while it sets the token and every theme shows once upstream
-    // moves the value into its own registry — as `light_vs.json` since has.
+    // light #616161 / hcDark #FFFFFF / hcLight #292929.
     final fg = map.resolve(
       'foreground',
-      dl(const Color(0xFFCCCCCC), const Color(0xFF616161)),
+      pick(
+        const Color(0xFFCCCCCC),
+        const Color(0xFF616161),
+        white,
+        const Color(0xFF292929),
+      ),
     );
     // VS Code `baseColors.ts`: light is the literal #717171, and every other
-    // base takes `transparent(foreground, 0.7)`.
+    // type takes `transparent(foreground, 0.7)`.
     final secondaryFg = map.resolve(
       'descriptionForeground',
-      dl(fg.withValues(alpha: 0.7), const Color(0xFF717171)),
+      pick(
+        fg.withValues(alpha: 0.7),
+        const Color(0xFF717171),
+        fg.withValues(alpha: 0.7),
+        fg.withValues(alpha: 0.7),
+      ),
     );
-    // baseColors.ts registers focusBorder #007FD4 dark / #0090F1 light.
+    // baseColors.ts registers focusBorder #007FD4 / #0090F1 / #F38518 /
+    // #006BBD.
     final accentFg = map.resolve(
       'focusBorder',
-      dl(const Color(0xFF007FD4), const Color(0xFF0090F1)),
+      pick(
+        const Color(0xFF007FD4),
+        const Color(0xFF0090F1),
+        const Color(0xFFF38518),
+        const Color(0xFF006BBD),
+      ),
     );
-    // VS Code registry: #FFFFFF in both dark and light.
+    // baseColors.ts: contrastBorder is null outside high contrast and
+    // #6FC3DF / #0F4A85 in it; contrastActiveBorder is null outside high
+    // contrast and focusBorder in it. A theme may set either in any type.
+    final Color? contrastBorder =
+        map['contrastBorder'] ??
+        pick<Color?>(null, null, const Color(0xFF6FC3DF), hcLightBlue);
+    final Color? contrastActiveBorder =
+        map['contrastActiveBorder'] ??
+        pick<Color?>(null, null, accentFg, accentFg);
+    // The high-contrast branch of a non-null slot whose registry default is
+    // contrastBorder or contrastActiveBorder. Both resolve in high contrast,
+    // so the transparent stand-in is never painted there.
+    final hcBorder = contrastBorder ?? transparent;
+    final hcActiveBorder = contrastActiveBorder ?? transparent;
+    // editorColors.ts: editor.foreground #BBBBBB / #333333 / white /
+    // `foreground`. Several hcLight rows chain to it.
+    final editorFg = map.resolve(
+      'editor.foreground',
+      pick(const Color(0xFFBBBBBB), const Color(0xFF333333), white, fg),
+    );
+    // theme.ts: #FFFFFF except hcLight, which takes editor.foreground.
     final statusBarFg = map.resolve(
       'statusBar.foreground',
-      const Color(0xFFFFFFFF),
+      pick(white, white, white, editorFg),
     );
-    // VS Code registry: Color.fromHex('#808080').transparent(0.35) →
-    // 0x59808080 — same for dark and light.
-    final Color panelBorder = map['panel.border'] ?? const Color(0x59808080);
+    // theme.ts: Color.fromHex('#808080').transparent(0.35) → 0x59808080 in
+    // dark and light; contrastBorder in high contrast.
+    final Color? panelBorder =
+        map['panel.border'] ??
+        pick<Color?>(
+          const Color(0x59808080),
+          const Color(0x59808080),
+          contrastBorder,
+          contrastBorder,
+        );
     final tabBorder = map.resolve(
       'tab.border',
-      dl(const Color(0xFF252526), const Color(0xFFF3F3F3)),
+      pick(
+        const Color(0xFF252526),
+        const Color(0xFFF3F3F3),
+        hcBorder,
+        hcBorder,
+      ),
     );
+    // theme.ts registers null in high contrast; editorGroupView.ts then paints
+    // the title container `transparent`.
     final editorGroupHeaderTabsBackground = map.resolve(
       'editorGroupHeader.tabsBackground',
-      dl(const Color(0xFF252526), const Color(0xFFF3F3F3)),
+      pick(
+        const Color(0xFF252526),
+        const Color(0xFFF3F3F3),
+        transparent,
+        transparent,
+      ),
     );
-    // VS Code editorGroup.border: #444444 dark / #E7E7E7 light, falling back to
-    // contrastBorder in high-contrast themes (which this map omits → the
-    // base-type default stands).
-    final Color editorGroupBorder = map.resolve(
-      'editorGroup.border',
-      dl(const Color(0xFF444444), const Color(0xFFE7E7E7)),
-    );
+    // VS Code editorGroup.border: #444444 / #E7E7E7 / contrastBorder.
+    final Color? editorGroupBorder =
+        map['editorGroup.border'] ??
+        pick<Color?>(
+          const Color(0xFF444444),
+          const Color(0xFFE7E7E7),
+          contrastBorder,
+          contrastBorder,
+        );
     final sideBarBg = map.resolve(
       'sideBar.background',
-      dl(const Color(0xFF252526), const Color(0xFFF3F3F3)),
+      pick(const Color(0xFF252526), const Color(0xFFF3F3F3), black, white),
     );
     final editorBg = map.resolve(
       'editor.background',
-      dl(const Color(0xFF1E1E1E), const Color(0xFFFFFFFF)),
+      pick(const Color(0xFF1E1E1E), white, black, white),
     );
     // Semantic status colours, from baseColors.ts (errorForeground),
     // editorColors.ts (editorWarning/editorInfo) and the testing
     // contribution's theme.ts (testing.iconPassed).
     final errorFg = map.resolve(
       'errorForeground',
-      dl(const Color(0xFFF48771), const Color(0xFFA1260D)),
+      pick(
+        const Color(0xFFF48771),
+        const Color(0xFFA1260D),
+        const Color(0xFFF48771),
+        hcLightRed,
+      ),
     );
     final warningFg = map.resolve(
       'editorWarning.foreground',
-      dl(const Color(0xFFCCA700), const Color(0xFFBF8803)),
+      pick(
+        const Color(0xFFCCA700),
+        const Color(0xFFBF8803),
+        const Color(0xFFFFD370),
+        const Color(0xFF895503),
+      ),
     );
     final successFg = map.resolve(
       'testing.iconPassed',
-      const Color(0xFF73C991),
+      pick(
+        const Color(0xFF73C991),
+        const Color(0xFF73C991),
+        const Color(0xFF73C991),
+        const Color(0xFF007100),
+      ),
     );
     final infoFg = map.resolve(
       'editorInfo.foreground',
-      dl(const Color(0xFF59A4F9), const Color(0xFF0063D3)),
+      pick(
+        const Color(0xFF59A4F9),
+        const Color(0xFF0063D3),
+        const Color(0xFF59A4F9),
+        const Color(0xFF0063D3),
+      ),
     );
     // Shared so [listHoverBackground] and the §spec:chrome-material-theming
     // [buttonSecondaryBackground] fallback resolve from one value
     // (VS Code: button.secondaryBackground defaults to list.hoverBackground).
+    // listColors.ts keeps a 10% fill in high contrast.
     final listHoverBg = map.resolve(
       'list.hoverBackground',
-      dl(const Color(0xFF2A2D2E), const Color(0xFFF0F0F0)),
+      pick(
+        const Color(0xFF2A2D2E),
+        const Color(0xFFF0F0F0),
+        white.withValues(alpha: 0.1),
+        hcLightBlue.withValues(alpha: 0.1),
+      ),
     );
     // Shared so the split-button pipe resolves through the label colour the
     // registry chains it to (inputColors.ts: button.separator defaults to
     // transparent(button.foreground, .4)).
-    final buttonFg = map.resolve('button.foreground', const Color(0xFFFFFFFF));
+    final buttonFg = map.resolve('button.foreground', white);
     // Shared by the button tier and the notification action buttons, which
     // upstream renders with `defaultButtonStyles`. inputColors.ts:
     // button.hoverBackground lightens button.background by 20% in dark
-    // themes and darkens it by 20% in light ones.
+    // themes, darkens it by 20% in light ones, and keeps it in high contrast.
     final buttonBg = map.resolve(
       'button.background',
-      dl(const Color(0xFF0E639C), const Color(0xFF007ACC)),
+      pick(
+        const Color(0xFF0E639C),
+        const Color(0xFF007ACC),
+        black,
+        hcLightBlue,
+      ),
     );
     final buttonHoverBg = map.resolve(
       'button.hoverBackground',
-      dl(_lighten(buttonBg, 0.2), _darken(buttonBg, 0.2)),
+      pick(_lighten(buttonBg, 0.2), _darken(buttonBg, 0.2), buttonBg, buttonBg),
     );
-    // contrastBorder registers null outside high contrast, but a theme may
-    // set it; button.border and sideBarSectionHeader.border chain to it.
-    final contrastBorder = map['contrastBorder'];
     // editorColors.ts: editorWidget.foreground defaults to foreground, and
-    // editorWidget.border to transparent(editorWidget.foreground, 0.2).
-    // notifications.* chain to the former; the popup menu's border to the
-    // latter.
+    // editorWidget.border to transparent(editorWidget.foreground, 0.2), or
+    // contrastBorder in high contrast. notifications.* chain to the former;
+    // the popup menu's border to the latter.
     final editorWidgetFg = map.resolve('editorWidget.foreground', fg);
-    final editorWidgetBorder = map.resolve(
-      'editorWidget.border',
-      editorWidgetFg.withValues(alpha: editorWidgetFg.a * 0.2),
-    );
+    final Color? editorWidgetBorder =
+        map['editorWidget.border'] ??
+        pick<Color?>(
+          editorWidgetFg.withValues(alpha: editorWidgetFg.a * 0.2),
+          editorWidgetFg.withValues(alpha: editorWidgetFg.a * 0.2),
+          contrastBorder,
+          contrastBorder,
+        );
     // Notification surfaces (theme.ts). notifications.background defaults
     // to editorWidget.background, notifications.border to
     // notificationCenterHeader.background, which lightens the background by
-    // 30% (dark) or darkens it by 5% (light).
+    // 30% (dark), darkens it by 5% (light), and keeps it in high contrast.
     final notificationBg = map.resolve(
       'notifications.background',
       map.resolve(
         'editorWidget.background',
-        dl(const Color(0xFF252526), const Color(0xFFF3F3F3)),
+        pick(
+          const Color(0xFF252526),
+          const Color(0xFFF3F3F3),
+          const Color(0xFF0C141F),
+          white,
+        ),
       ),
     );
     final notificationFg = map.resolve(
@@ -991,25 +1168,40 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       'notifications.border',
       map.resolve(
         'notificationCenterHeader.background',
-        dl(_lighten(notificationBg, 0.3), _darken(notificationBg, 0.05)),
+        pick(
+          _lighten(notificationBg, 0.3),
+          _darken(notificationBg, 0.05),
+          notificationBg,
+          notificationBg,
+        ),
       ),
     );
-    // theme.ts: panelTitle.activeForeground is #E7E7E7 dark / #424242 light;
-    // the inactive label is it at 60% (dark) or 75% (light), and the active
-    // underline is it outright.
+    // theme.ts: panelTitle.activeForeground is #E7E7E7 / #424242 / white /
+    // editor.foreground; the inactive label is it at 60% (dark) or 75%
+    // (light) and the same opaque colour in high contrast.
     final panelTitleActiveFg = map.resolve(
       'panelTitle.activeForeground',
-      dl(const Color(0xFFE7E7E7), const Color(0xFF424242)),
+      pick(const Color(0xFFE7E7E7), const Color(0xFF424242), white, editorFg),
     );
     final panelTitleInactiveFg = map.resolve(
       'panelTitle.inactiveForeground',
-      panelTitleActiveFg.withValues(
-        alpha: panelTitleActiveFg.a * dl(0.6, 0.75),
+      pick(
+        panelTitleActiveFg.withValues(alpha: panelTitleActiveFg.a * 0.6),
+        panelTitleActiveFg.withValues(alpha: panelTitleActiveFg.a * 0.75),
+        white,
+        editorFg,
       ),
     );
+    // editorColors.ts registers null in high contrast, where the toolbar
+    // outlines a hovered action instead (toolbar.hoverOutline).
     final toolbarHoverBg = map.resolve(
       'toolbar.hoverBackground',
-      dl(const Color(0x505A5D5E), const Color(0x50B8B8B8)),
+      pick(
+        const Color(0x505A5D5E),
+        const Color(0x50B8B8B8),
+        transparent,
+        transparent,
+      ),
     );
     // Shared so the popup menu family resolves through the same values
     // VS Code's `menu.*` registry defaults name (menuColors.ts:
@@ -1017,39 +1209,49 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     // dropdown.foreground).
     final dropdownBg = map.resolve(
       'dropdown.background',
-      dl(const Color(0xFF3C3C3C), const Color(0xFFFFFFFF)),
+      pick(const Color(0xFF3C3C3C), white, black, white),
     );
-    // inputColors.ts: dropdown.foreground is #F0F0F0 dark / `foreground`
-    // light. Shared with menu.foreground, whose registry default chains
-    // here.
+    // inputColors.ts: dropdown.foreground is #F0F0F0 / `foreground` / white /
+    // `foreground`. Shared with menu.foreground, whose registry default
+    // chains here.
     final dropdownFg = map.resolve(
       'dropdown.foreground',
-      dl(const Color(0xFFF0F0F0), fg),
+      pick(const Color(0xFFF0F0F0), fg, white, fg),
     );
     final menuFg = map.resolve('menu.foreground', dropdownFg);
     // Shared so tab.inactiveForeground resolves through the active label
     // colour the registry chains it to (theme.ts).
     final tabActiveFg = map.resolve(
       'tab.activeForeground',
-      dl(const Color(0xFFFFFFFF), const Color(0xFF333333)),
+      pick(white, const Color(0xFF333333), white, const Color(0xFF292929)),
     );
+    // listColors.ts: null in high-contrast dark, which paints no fill.
     final listActiveSelectionBg = map.resolve(
       'list.activeSelectionBackground',
-      dl(const Color(0xFF04395E), const Color(0xFF0060C0)),
+      pick(
+        const Color(0xFF04395E),
+        const Color(0xFF0060C0),
+        transparent,
+        hcLightBlue.withValues(alpha: 0.1),
+      ),
     );
 
     // Framed container surfaces ("cards", §spec:modern-ui-surfaces). theme.ts
-    // registers surface.background as sideBar.background (dark) or
-    // editor.background (light), and surface.border as
-    // `opaque(transparent(foreground, 0.15), surface.background)`. The
-    // high-contrast defaults are not modelled: the map has no HC base type.
+    // registers surface.background as editor.background in light themes and
+    // sideBar.background in every other type, and surface.border as
+    // `opaque(transparent(foreground, 0.15), surface.background)`, or
+    // contrastBorder in high contrast.
     final surfaceBg = map.resolve(
       'surface.background',
-      map.isDark ? sideBarBg : editorBg,
+      pick(sideBarBg, editorBg, sideBarBg, sideBarBg),
+    );
+    final opaqueSurfaceBorder = Color.alphaBlend(
+      fg.withValues(alpha: fg.a * 0.15),
+      surfaceBg,
     );
     final surfaceBorder = map.resolve(
       'surface.border',
-      Color.alphaBlend(fg.withValues(alpha: fg.a * 0.15), surfaceBg),
+      pick(opaqueSurfaceBorder, opaqueSurfaceBorder, hcBorder, hcBorder),
     );
     // The title bar's active fill. Two surfaces read it — the workbench
     // backdrop the cards float above (`floatingPanels.css`) and the
@@ -1067,7 +1269,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     );
     final titleBarActiveBg = map.resolve(
       'titleBar.activeBackground',
-      dl(const Color(0xFF3C3C3C), const Color(0xFFDDDDDD)),
+      pick(const Color(0xFF3C3C3C), const Color(0xFFDDDDDD), black, white),
     );
     // The `modernTab.*` family, falling back to the list colours. The panel
     // tabs read it directly, and the editor pills and the activity bar items
@@ -1076,9 +1278,15 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     // tabs still gets a coherent rail.
     final modernTabActiveBg = map.resolve(
       'modernTab.activeBackground',
+      // listColors.ts: null in high-contrast dark, which paints no fill.
       map.resolve(
         'list.inactiveSelectionBackground',
-        dl(const Color(0xFF37373D), const Color(0xFFE4E6F1)),
+        pick(
+          const Color(0xFF37373D),
+          const Color(0xFFE4E6F1),
+          transparent,
+          hcLightBlue.withValues(alpha: 0.1),
+        ),
       ),
     );
     final modernTabActiveFg = map.resolve(
@@ -1096,6 +1304,17 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     final modernEditorTabHoverBg = map.resolve(
       'modernEditorTab.hoverBackground',
       modernTabHoverBg,
+    );
+    final textLinkDefault = pick(
+      const Color(0xFF3794FF),
+      const Color(0xFF006AB1),
+      const Color(0xFF21A6FF),
+      hcLightBlue,
+    );
+    // theme.ts: white, except hcLight, which takes editor.foreground.
+    final activityBarFg = map.resolve(
+      'activityBar.foreground',
+      pick(white, white, white, editorFg),
     );
     // Chrome typography: chrome surfaces honour [chromeFontFamily]
     // (null → platform UI sans). The local helper carries the chrome
@@ -1128,22 +1347,32 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       // Activity bar
       activityBarBackground: map.resolve(
         'activityBar.background',
-        dl(const Color(0xFF333333), const Color(0xFF2C2C2C)),
+        pick(const Color(0xFF333333), const Color(0xFF2C2C2C), black, white),
       ),
-      // Null when the theme omits it — VS Code's ACTIVITY_BAR_BORDER
-      // registry default is null in dark/light themes. Widgets skip
-      // painting the separator when null (see SPEC §spec:vscode-theme-format).
-      activityBarBorder: map['activityBar.border'],
-      activityBarForeground: map.resolve(
-        'activityBar.foreground',
-        const Color(0xFFFFFFFF),
-      ),
-      // VS Code: transparent(activityBar.foreground, 0.4).
+      // Null when the theme omits it outside high contrast — VS Code's
+      // ACTIVITY_BAR_BORDER registry default is null in dark/light themes and
+      // contrastBorder in high contrast. Widgets skip painting the separator
+      // when null (see SPEC §spec:vscode-theme-format).
+      activityBarBorder:
+          map['activityBar.border'] ??
+          pick<Color?>(null, null, contrastBorder, contrastBorder),
+      activityBarForeground: activityBarFg,
+      // VS Code: transparent(activityBar.foreground, 0.4) in dark and light;
+      // white / editor.foreground in high contrast.
       activityBarInactiveForeground: map.resolve(
         'activityBar.inactiveForeground',
-        map
-            .resolve('activityBar.foreground', const Color(0xFFFFFFFF))
-            .withValues(alpha: 0.4),
+        pick(
+          activityBarFg.withValues(alpha: 0.4),
+          activityBarFg.withValues(alpha: 0.4),
+          white,
+          editorFg,
+        ),
+      ),
+      // theme.ts: activityBar.foreground in dark and light, contrastBorder in
+      // high contrast.
+      activityBarActiveBorder: map.resolve(
+        'activityBar.activeBorder',
+        pick(activityBarFg, activityBarFg, hcBorder, hcBorder),
       ),
       // Filled rounded indicator behind the selected/hovered icon
       // (§spec:modern-ui-surfaces).
@@ -1201,26 +1430,36 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       // Sidebar
       sideBarBackground: sideBarBg,
       // Null by the same registry semantics as activityBar.border.
-      sideBarBorder: map['sideBar.border'],
+      sideBarBorder:
+          map['sideBar.border'] ??
+          pick<Color?>(null, null, contrastBorder, contrastBorder),
       sideBarForeground: map.resolve('sideBar.foreground', fg),
       // Section-header band + rule for stacked view panes (§spec:view-stack).
-      // theme.ts registers the band as #808080 at 20% in dark and light, and
-      // the rule as contrastBorder, which is null unless the theme sets it.
-      sideBarSectionHeaderBackground: map.resolve(
-        'sideBarSectionHeader.background',
-        const Color(0xFF808080).withValues(alpha: 0.2),
-      ),
+      // theme.ts registers the band as #808080 at 20% in dark and light and
+      // null in high contrast, and the rule as contrastBorder, which is null
+      // outside high contrast unless the theme sets it.
+      sideBarSectionHeaderBackground:
+          map['sideBarSectionHeader.background'] ??
+          pick<Color?>(
+            const Color(0xFF808080).withValues(alpha: 0.2),
+            const Color(0xFF808080).withValues(alpha: 0.2),
+            null,
+            null,
+          ),
       sideBarSectionHeaderBorder:
           map['sideBarSectionHeader.border'] ?? contrastBorder,
       // Pane-reorder drop overlay (§spec:view-stack). VS Code defaults
       // sideBar.dropBackground to editorGroup.dropBackground, which theme.ts
-      // registers as #53595D at 50% (dark) or #2677CB at 18% (light).
+      // registers as #53595D at 50% (dark), #2677CB at 18% (light), null
+      // (hcDark) and #0F4A85 at 50% (hcLight).
       sideBarDropBackground:
           map['sideBar.dropBackground'] ??
           map['editorGroup.dropBackground'] ??
-          dl(
+          pick(
             const Color(0xFF53595D).withValues(alpha: 0.5),
             const Color(0xFF2677CB).withValues(alpha: 0.18),
+            transparent,
+            hcLightBlue.withValues(alpha: 0.5),
           ),
       // Editor
       editorBackground: editorBg,
@@ -1231,20 +1470,33 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       panelTitleActiveForeground: panelTitleActiveFg,
       panelTitleInactiveForeground: panelTitleInactiveFg,
       // Status bar
+      // theme.ts: #007ACC in dark and light, null in high contrast, where
+      // the bar shows the workbench beneath it — the editor background.
       statusBarBackground: map.resolve(
         'statusBar.background',
-        const Color(0xFF007ACC),
+        pick(
+          const Color(0xFF007ACC),
+          const Color(0xFF007ACC),
+          editorBg,
+          editorBg,
+        ),
       ),
       // VS Code registry: null for dark/light, contrastBorder for HC.
       // Transparent fallback so the BorderSide draws but is invisible.
-      statusBarBorder: map['statusBar.border'] ?? const Color(0x00000000),
+      statusBarBorder: map.resolve(
+        'statusBar.border',
+        pick(transparent, transparent, hcBorder, hcBorder),
+      ),
       statusBarForeground: statusBarFg,
       statusBarItemHoverBackground: map.resolve(
         'statusBarItem.hoverBackground',
-        dl(const Color(0x1FFFFFFF), const Color(0x1F000000)),
+        pick(const Color(0x1FFFFFFF), const Color(0x1F000000), black, white),
       ),
       // Editor tab strip (§spec:editor-tab-rendering), from theme.ts.
       editorGroupHeaderTabsBackground: editorGroupHeaderTabsBackground,
+      // editorGroupView.ts: `editorGroupHeader.border || contrastBorder`.
+      editorGroupHeaderBorder:
+          map['editorGroupHeader.border'] ?? contrastBorder,
       // Connected tabs (§spec:modern-ui-surfaces).
       connectedTabStripBackground: connectedTabStrip,
       connectedEditorTabHoverBackground: connectedTabHoverOver(
@@ -1254,62 +1506,94 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       modernPanelBorder: map.resolve('modernPanel.border', surfaceBorder),
       // VS Code: tab.activeBackground inherits from editor.background.
       tabActiveBackground: map.resolve('tab.activeBackground', editorBg),
+      // theme.ts: null in high contrast, which paints no fill.
       tabInactiveBackground: map.resolve(
         'tab.inactiveBackground',
-        dl(const Color(0xFF2D2D2D), const Color(0xFFECECEC)),
+        pick(
+          const Color(0xFF2D2D2D),
+          const Color(0xFFECECEC),
+          transparent,
+          transparent,
+        ),
       ),
       tabActiveForeground: tabActiveFg,
-      // VS Code: transparent(tab.activeForeground, 0.5) dark / 0.7 light.
+      // VS Code: transparent(tab.activeForeground, 0.5) dark / 0.7 light;
+      // white / #292929 in high contrast.
       tabInactiveForeground: map.resolve(
         'tab.inactiveForeground',
-        tabActiveFg.withValues(alpha: dl(0.5, 0.7)),
+        pick(
+          tabActiveFg.withValues(alpha: 0.5),
+          tabActiveFg.withValues(alpha: 0.7),
+          white,
+          const Color(0xFF292929),
+        ),
       ),
       tabBorder: tabBorder,
       tabDivider: map.resolve('tab.divider', tabBorder),
-      // Null by the registry outside high contrast, so a theme that omits
-      // either key draws no rule on the active tab.
-      tabActiveBorderTop: map['tab.activeBorderTop'],
+      // Null by the registry except tab.activeBorderTop in high-contrast
+      // light (#B5200D), so a theme that omits either key otherwise draws no
+      // rule on the active tab.
+      tabActiveBorderTop:
+          map['tab.activeBorderTop'] ??
+          pick<Color?>(null, null, null, hcLightRed),
       tabActiveBorder: map['tab.activeBorder'],
       // VS Code: tab.dragAndDropBorder inherits from tab.activeForeground
-      // outside high contrast.
-      tabDragAndDropBorder: map.resolve('tab.dragAndDropBorder', tabActiveFg),
+      // outside high contrast and contrastActiveBorder in it.
+      tabDragAndDropBorder: map.resolve(
+        'tab.dragAndDropBorder',
+        pick(tabActiveFg, tabActiveFg, hcActiveBorder, hcActiveBorder),
+      ),
       // Editor tab strip scrollbar (§spec:editor-tab-overflow), from
       // miscColors.ts.
       scrollbarSliderBackground: map.resolve(
         'scrollbarSlider.background',
-        dl(
-          const Color(0xFF797979),
-          const Color(0xFF646464),
-        ).withValues(alpha: 0.4),
+        pick(
+          const Color(0xFF797979).withValues(alpha: 0.4),
+          const Color(0xFF646464).withValues(alpha: 0.4),
+          hcBorder.withValues(alpha: hcBorder.a * 0.6),
+          hcBorder.withValues(alpha: hcBorder.a * 0.4),
+        ),
       ),
       scrollbarSliderHoverBackground: map.resolve(
         'scrollbarSlider.hoverBackground',
-        const Color(0xFF646464).withValues(alpha: 0.7),
+        pick(
+          const Color(0xFF646464).withValues(alpha: 0.7),
+          const Color(0xFF646464).withValues(alpha: 0.7),
+          hcBorder.withValues(alpha: hcBorder.a * 0.8),
+          hcBorder.withValues(alpha: hcBorder.a * 0.8),
+        ),
       ),
       scrollbarSliderActiveBackground: map.resolve(
         'scrollbarSlider.activeBackground',
-        dl(
+        pick(
           const Color(0xFFBFBFBF).withValues(alpha: 0.4),
           const Color(0xFF000000).withValues(alpha: 0.6),
+          hcBorder,
+          hcBorder,
         ),
       ),
       // Inputs / buttons
       inputBackground: map.resolve(
         'input.background',
-        dl(const Color(0xFF3C3C3C), const Color(0xFFFFFFFF)),
+        pick(const Color(0xFF3C3C3C), white, black, white),
       ),
       inputForeground: map.resolve('input.foreground', fg),
-      // VS Code registry: null for dark/light.
-      inputBorder: map['input.border'] ?? const Color(0x00000000),
-      // inputColors.ts: transparent(foreground, 0.5) in dark and light.
+      // VS Code registry: null for dark/light, contrastBorder for HC.
+      inputBorder: map.resolve(
+        'input.border',
+        pick(transparent, transparent, hcBorder, hcBorder),
+      ),
+      // inputColors.ts: transparent(foreground, 0.5) in dark and light, 0.7
+      // in high contrast.
       inputPlaceholderForeground: map.resolve(
         'input.placeholderForeground',
-        fg.withValues(alpha: fg.a * 0.5),
+        fg.withValues(alpha: fg.a * pick(0.5, 0.5, 0.7, 0.7)),
       ),
       // Select family (§spec:chrome-material-theming). inputColors.ts:
-      // dropdown.border chains to dropdown.background in dark themes and
-      // is #CECECE in light ones; dropdown.listBackground registers null
-      // outside high contrast and selectBoxCustom.ts paints the open list
+      // dropdown.border chains to dropdown.background in dark themes, is
+      // #CECECE in light ones and contrastBorder in high contrast;
+      // dropdown.listBackground registers null outside high contrast (black /
+      // white in it) and selectBoxCustom.ts paints the open list
       // with `asCssValueWithDefault(selectListBackground, background)`, so
       // it resolves through the trigger fill rather than a Material
       // surface.
@@ -1317,79 +1601,117 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       dropdownForeground: dropdownFg,
       dropdownBorder: map.resolve(
         'dropdown.border',
-        dl(dropdownBg, const Color(0xFFCECECE)),
+        pick(dropdownBg, const Color(0xFFCECECE), hcBorder, hcBorder),
       ),
       dropdownListBackground: map.resolve(
         'dropdown.listBackground',
-        dropdownBg,
+        pick(dropdownBg, dropdownBg, black, white),
       ),
       buttonBackground: buttonBg,
       buttonForeground: buttonFg,
       buttonHoverBackground: buttonHoverBg,
-      // §spec:chrome-material-theming secondary tier. VS Code registry: secondaryBackground
-      // defaults to list.hoverBackground, secondaryForeground to foreground.
+      // §spec:chrome-material-theming secondary tier. VS Code registry:
+      // secondaryBackground defaults to list.hoverBackground (null / white in
+      // high contrast), secondaryForeground to foreground (white in hcDark).
       buttonSecondaryBackground: map.resolve(
         'button.secondaryBackground',
-        listHoverBg,
+        pick(listHoverBg, listHoverBg, transparent, white),
       ),
-      buttonSecondaryForeground: map.resolve('button.secondaryForeground', fg),
+      buttonSecondaryForeground: map.resolve(
+        'button.secondaryForeground',
+        pick(fg, fg, white, fg),
+      ),
       // §spec:chrome-material-theming button border. inputColors.ts chains
       // button.border to contrastBorder, null unless the theme sets it;
       // transparent when absent, so the button draws no border.
       buttonBorder:
           map['button.border'] ?? contrastBorder ?? const Color(0x00000000),
       // §spec:split-button token family. inputColors.ts: button.separator
-      // defaults to transparent(button.foreground, .4);
-      // button.secondaryBorder to transparent(foreground, 0.15) outside
-      // high contrast; button.secondaryHoverBackground to
-      // lighten(list.hoverBackground, 0.2).
+      // defaults to transparent(button.foreground, .4) and
+      // button.secondaryBorder to transparent(foreground, 0.15), both
+      // contrastBorder in high contrast; button.secondaryHoverBackground to
+      // lighten(list.hoverBackground, 0.2), null in high contrast.
       buttonSeparator: map.resolve(
         'button.separator',
-        buttonFg.withValues(alpha: buttonFg.a * 0.4),
+        pick(
+          buttonFg.withValues(alpha: buttonFg.a * 0.4),
+          buttonFg.withValues(alpha: buttonFg.a * 0.4),
+          hcBorder,
+          hcBorder,
+        ),
       ),
       buttonSecondaryBorder: map.resolve(
         'button.secondaryBorder',
-        fg.withValues(alpha: fg.a * 0.15),
+        pick(
+          fg.withValues(alpha: fg.a * 0.15),
+          fg.withValues(alpha: fg.a * 0.15),
+          hcBorder,
+          hcBorder,
+        ),
       ),
       buttonSecondaryHoverBackground: map.resolve(
         'button.secondaryHoverBackground',
-        _lighten(listHoverBg, 0.2),
+        pick(
+          _lighten(listHoverBg, 0.2),
+          _lighten(listHoverBg, 0.2),
+          transparent,
+          transparent,
+        ),
       ),
       // §spec:chrome-material-theming active-toggle (SegmentedButton selected segment). VS Code's
       // find/search toggle "on" state: a subtle accent tint plus a solid
       // accent border. inputColors.ts: the tint is focusBorder at 40% (dark)
-      // or 20% (light), and the border #007ACC in both.
+      // or 20% (light) and transparent in high contrast, and the border
+      // #007ACC outside high contrast and contrastBorder in it.
       inputOptionActiveBackground: map.resolve(
         'inputOption.activeBackground',
-        accentFg.withValues(alpha: accentFg.a * dl(0.4, 0.2)),
+        pick(
+          accentFg.withValues(alpha: accentFg.a * 0.4),
+          accentFg.withValues(alpha: accentFg.a * 0.2),
+          transparent,
+          transparent,
+        ),
       ),
       inputOptionActiveBorder: map.resolve(
         'inputOption.activeBorder',
-        const Color(0xFF007ACC),
+        pick(
+          const Color(0xFF007ACC),
+          const Color(0xFF007ACC),
+          hcBorder,
+          hcBorder,
+        ),
       ),
       inputOptionActiveForeground: map.resolve(
         'inputOption.activeForeground',
-        dl(const Color(0xFFFFFFFF), const Color(0xFF000000)),
+        pick(white, black, fg, fg),
       ),
       inputOptionHoverBackground: map.resolve(
         'inputOption.hoverBackground',
-        dl(const Color(0x805A5D5E), const Color(0x50B8B8B8)),
+        pick(
+          const Color(0x805A5D5E),
+          const Color(0x50B8B8B8),
+          transparent,
+          transparent,
+        ),
       ),
       // Foregrounds / accent
       foreground: fg,
       descriptionForeground: secondaryFg,
-      // baseColors.ts: textLink.foreground is #3794FF dark / #006AB1 light.
-      accentForeground: map.resolve(
-        'textLink.foreground',
-        dl(const Color(0xFF3794FF), const Color(0xFF006AB1)),
-      ),
+      // baseColors.ts: textLink.foreground and textLink.activeForeground are
+      // #3794FF / #006AB1 / #21A6FF / #0F4A85.
+      accentForeground: map.resolve('textLink.foreground', textLinkDefault),
       textLinkActiveForeground: map.resolve(
         'textLink.activeForeground',
-        dl(const Color(0xFF3794FF), const Color(0xFF006AB1)),
+        textLinkDefault,
       ),
       iconForeground: map.resolve(
         'icon.foreground',
-        dl(const Color(0xFFC5C5C5), const Color(0xFF424242)),
+        pick(
+          const Color(0xFFC5C5C5),
+          const Color(0xFF424242),
+          white,
+          const Color(0xFF292929),
+        ),
       ),
       toolbarHoverBackground: toolbarHoverBg,
       // Semantic status
@@ -1403,9 +1725,16 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       // Focus / sash
       focusBorder: accentFg,
       sashHoverBorder: map.resolve('sash.hoverBorder', accentFg),
+      // theme.ts: transparent(foreground, 0.4) outside high contrast and
+      // opaque foreground in it.
       sashGripForeground: map.resolve(
         'modernSash.gripForeground',
-        fg.withValues(alpha: fg.a * 0.4),
+        pick(
+          fg.withValues(alpha: fg.a * 0.4),
+          fg.withValues(alpha: fg.a * 0.4),
+          fg,
+          fg,
+        ),
       ),
       // Menu bar (Windows/Linux in-window strip).
       // VS Code stops at `titleBar.activeBackground` for the strip
@@ -1413,17 +1742,26 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       menuBarBackground: titleBarActiveBg,
       menuBarForeground: map.resolve(
         'titleBar.activeForeground',
-        dl(const Color(0xFFCCCCCC), const Color(0xFF333333)),
+        pick(
+          const Color(0xFFCCCCCC),
+          const Color(0xFF333333),
+          white,
+          const Color(0xFF292929),
+        ),
       ),
       // theme.ts: menubar.selectionBackground defaults to
-      // toolbar.hoverBackground in dark and light themes.
+      // toolbar.hoverBackground in dark and light themes and null in high
+      // contrast.
       menuBarHoverBackground: map.resolve(
         'menubar.selectionBackground',
-        toolbarHoverBg,
+        pick(toolbarHoverBg, toolbarHoverBg, transparent, transparent),
       ),
       // theme.ts: titleBar.border is null outside high contrast, so the
-      // strip draws no seam unless the theme sets one.
-      menuBarBorder: map.resolve('titleBar.border', const Color(0x00000000)),
+      // strip draws no seam unless the theme sets one; contrastBorder in it.
+      menuBarBorder: map.resolve(
+        'titleBar.border',
+        pick(transparent, transparent, hcBorder, hcBorder),
+      ),
       // Popup menu (§spec:chrome-material-theming). The chains follow
       // `defaultMenuStyles` (defaultStyles.ts), which the menu bar and
       // context menus paint with: the panel border is
@@ -1432,16 +1770,25 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       // menu.selectionBackground / menu.selectionForeground keys are read
       // by nothing upstream, so a theme that sets them changes nothing.
       // list.hoverForeground is null by default; the row then keeps its
-      // label colour. menu.selectionBorder is null outside high contrast.
+      // label colour. menu.selectionBorder is null outside high contrast and
+      // contrastActiveBorder in it; menu.separatorBackground is
+      // contrastBorder in high contrast.
       menuBackground: map.resolve('menu.background', dropdownBg),
       menuForeground: menuFg,
       menuBorder: map['menu.border'] ?? editorWidgetBorder,
       menuSelectionBackground: listHoverBg,
       menuSelectionForeground: map.resolve('list.hoverForeground', menuFg),
-      menuSelectionBorder: map['menu.selectionBorder'],
+      menuSelectionBorder:
+          map['menu.selectionBorder'] ??
+          pick<Color?>(null, null, contrastActiveBorder, contrastActiveBorder),
       menuSeparatorBackground: map.resolve(
         'menu.separatorBackground',
-        fg.withValues(alpha: 0.2),
+        pick(
+          fg.withValues(alpha: 0.2),
+          fg.withValues(alpha: 0.2),
+          hcBorder,
+          hcBorder,
+        ),
       ),
       // Pre-mixed modifiers
       focusBorderSubtle: accentFg.withValues(alpha: 0.1),
@@ -1468,23 +1815,30 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       editorStyle: editorStyle,
       tabBarLabelColor: panelTitleActiveFg,
       tabBarUnselectedLabelColor: panelTitleInactiveFg,
+      // theme.ts: panelTitle.activeBorder is panelTitle.activeForeground in
+      // dark and light, contrastBorder in hcDark and #B5200D in hcLight.
       tabBarIndicatorColor: map.resolve(
         'panelTitle.activeBorder',
-        panelTitleActiveFg,
+        pick(panelTitleActiveFg, panelTitleActiveFg, hcBorder, hcLightRed),
       ),
       tabBarDividerColor: const Color(0x00000000),
       // Badge accent (panel-tab count). miscColors.ts registers
-      // badge.background #4D4D4D dark / #C4C4C4 light and badge.foreground
-      // white dark / #333333 light. The activity bar's own
-      // activityBarBadge.* keys are a separate accent upstream and do not
+      // badge.background #4D4D4D / #C4C4C4 / black / #0F4A85 and
+      // badge.foreground white / #333333 / white / white. The activity bar's
+      // own activityBarBadge.* keys are a separate accent upstream and do not
       // feed this one.
       badgeBackground: map.resolve(
         'badge.background',
-        dl(const Color(0xFF4D4D4D), const Color(0xFFC4C4C4)),
+        pick(
+          const Color(0xFF4D4D4D),
+          const Color(0xFFC4C4C4),
+          black,
+          hcLightBlue,
+        ),
       ),
       badgeForeground: map.resolve(
         'badge.foreground',
-        dl(const Color(0xFFFFFFFF), const Color(0xFF333333)),
+        pick(white, const Color(0xFF333333), white, white),
       ),
       // Legacy content-primitive tokens (kept for widgets that read
       // them; canonical replacements live in the §spec:chrome-typography-canon block below).
@@ -1552,29 +1906,43 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       // The card outline is notificationToast.border (the center's
       // notificationCenter.border shares its chain), which defaults to
       // widget.border, null outside high contrast: no outline unless the
-      // theme sets one. The close glyph inherits the card's
+      // theme sets one. Both are contrastBorder in high contrast. The close
+      // glyph inherits the card's
       // notifications.foreground, and the action buttons paint with
       // `defaultButtonStyles`.
       notificationBackground: notificationBg,
       notificationBorder:
           map['notificationToast.border'] ??
-          map['widget.border'] ??
-          const Color(0x00000000),
+          pick(
+            map['widget.border'] ?? transparent,
+            map['widget.border'] ?? transparent,
+            hcBorder,
+            hcBorder,
+          ),
       notificationForeground: notificationFg,
       notificationCloseForeground: notificationFg,
       notificationActionBackground: buttonBg,
       notificationActionForeground: buttonFg,
       notificationActionHoverBackground: buttonHoverBg,
       notificationProgressTrack: notificationsBorder.withValues(alpha: 0.3),
-      // miscColors.ts: progressBar.background is #0E70C0 in dark and light.
+      // miscColors.ts: progressBar.background is #0E70C0 in dark and light
+      // and contrastBorder in high contrast.
       notificationProgressFill: map.resolve(
         'progressBar.background',
-        const Color(0xFF0E70C0),
+        pick(
+          const Color(0xFF0E70C0),
+          const Color(0xFF0E70C0),
+          hcBorder,
+          hcBorder,
+        ),
       ),
       // HCT tone of the canonical chrome surface (editor background).
       // A host's domain theme reads this to pick contrasting palette
       // tones — see SPEC §spec:hct-tonal-resolution.
       surfaceTone: hctToneFor(editorBg),
+      themeType: type,
+      contrastBorder: contrastBorder,
+      contrastActiveBorder: contrastActiveBorder,
     );
   }
 
@@ -1737,6 +2105,11 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? notificationProgressTrack,
     Color? notificationProgressFill,
     double? surfaceTone,
+    VscodeThemeType? themeType,
+    Color? contrastBorder,
+    Color? contrastActiveBorder,
+    Color? activityBarActiveBorder,
+    Color? editorGroupHeaderBorder,
   }) {
     return WorkbenchTheme(
       activityBarBackground:
@@ -1974,6 +2347,13 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       notificationProgressFill:
           notificationProgressFill ?? this.notificationProgressFill,
       surfaceTone: surfaceTone ?? this.surfaceTone,
+      themeType: themeType ?? this.themeType,
+      contrastBorder: contrastBorder ?? this.contrastBorder,
+      contrastActiveBorder: contrastActiveBorder ?? this.contrastActiveBorder,
+      activityBarActiveBorder:
+          activityBarActiveBorder ?? this.activityBarActiveBorder,
+      editorGroupHeaderBorder:
+          editorGroupHeaderBorder ?? this.editorGroupHeaderBorder,
     );
   }
 
@@ -2353,6 +2733,20 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
         other.notificationProgressFill,
       ),
       surfaceTone: surfaceTone + (other.surfaceTone - surfaceTone) * t,
+      themeType: t < 0.5 ? themeType : other.themeType,
+      contrastBorder: cn(contrastBorder, other.contrastBorder),
+      contrastActiveBorder: cn(
+        contrastActiveBorder,
+        other.contrastActiveBorder,
+      ),
+      activityBarActiveBorder: c(
+        activityBarActiveBorder,
+        other.activityBarActiveBorder,
+      ),
+      editorGroupHeaderBorder: cn(
+        editorGroupHeaderBorder,
+        other.editorGroupHeaderBorder,
+      ),
     );
   }
 
@@ -2536,7 +2930,12 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
               other.notificationActionHoverBackground &&
           notificationProgressTrack == other.notificationProgressTrack &&
           notificationProgressFill == other.notificationProgressFill &&
-          surfaceTone == other.surfaceTone;
+          surfaceTone == other.surfaceTone &&
+          themeType == other.themeType &&
+          contrastBorder == other.contrastBorder &&
+          contrastActiveBorder == other.contrastActiveBorder &&
+          activityBarActiveBorder == other.activityBarActiveBorder &&
+          editorGroupHeaderBorder == other.editorGroupHeaderBorder;
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
@@ -2697,6 +3096,11 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     notificationProgressTrack,
     notificationProgressFill,
     surfaceTone,
+    themeType,
+    contrastBorder,
+    contrastActiveBorder,
+    activityBarActiveBorder,
+    editorGroupHeaderBorder,
   ]);
 }
 
