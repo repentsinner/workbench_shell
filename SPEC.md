@@ -2763,8 +2763,12 @@ resolution driven by `WorkbenchTheme.surfaceTone`.
 Color themes use the VS Code color theme JSON format: a `colors`
 object mapping [VS Code workbench color
 tokens](https://code.visualstudio.com/api/references/theme-color)
-to hex values (`#RRGGBB` or `#RRGGBBAA`). The format is a de
-facto standard with thousands of community themes available.
+to hex values. The parser shall accept the four forms VS Code's
+`Color.Format.CSS.parseHex` accepts: `#RRGGBB`, `#RRGGBBAA`, and the
+CSS shorthands `#RGB` and `#RGBA`, which double each digit. Bundled
+themes use the shorthands, so a parser that drops them loses those
+tokens to their fallbacks. The format is a de facto standard with
+thousands of community themes available.
 
 The package ships bundled themes as assets under
 `assets/themes/` (Dark Modern, Light Modern, Dark (Visual
