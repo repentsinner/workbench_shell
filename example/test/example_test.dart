@@ -292,6 +292,41 @@ void main() {
     expect(find.textContaining('Info notice'), findsNothing);
   });
 
+  testWidgets('the status bar bell opens the center and Do Not Disturb '
+      'silences info toasts (§spec:notification-bell)', (tester) async {
+    await tester.pumpWidget(const WorkbenchExampleApp());
+    await tester.pumpAndSettle();
+    Finder inBar(Finder matching) => find.descendant(
+      of: find.byType(WorkbenchStatusBar),
+      matching: matching,
+    );
+    expect(inBar(find.byIcon(Codicons.bell)), findsOneWidget);
+
+    await tester.tap(find.byIcon(Symbols.notifications_rounded));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Info'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Info'));
+    await tester.pump();
+    expect(inBar(find.byIcon(Codicons.bellDot)), findsOneWidget);
+
+    await tester.tap(inBar(find.byIcon(Codicons.bellDot)));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Clear All Notifications'), findsOneWidget);
+    expect(inBar(find.byIcon(Codicons.bell)), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Enable Do Not Disturb Mode'));
+    await tester.pumpAndSettle();
+    expect(inBar(find.byIcon(Codicons.bellSlash)), findsOneWidget);
+
+    await tester.tap(find.text('Info'));
+    await tester.pump();
+    expect(find.textContaining('Info notice #2'), findsNothing);
+    await tester.tap(find.text('Error'));
+    await tester.pump();
+    expect(find.textContaining('Failed #3'), findsOneWidget);
+  });
+
   testWidgets('status bar problems item hides the info segment until the '
       'host reports info diagnostics (§spec:status-bar)', (tester) async {
     await tester.pumpWidget(const WorkbenchExampleApp());

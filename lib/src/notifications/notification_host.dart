@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meta/meta.dart';
 
 import '../codicons.dart';
 import '../layout_constants.dart';
@@ -121,6 +122,9 @@ class _NotificationHostState extends State<NotificationHost>
   /// Whether the notifications present at mount have been offered a toast.
   bool _seeded = false;
 
+  /// [NotificationService.doNotDisturb] as of the last change seen.
+  late bool _doNotDisturb = widget.service.doNotDisturb;
+
   /// The center intents (§spec:notification-center-panel), built once so a
   /// listener's subscription outlives rebuilds.
   late final Map<Type, Action<Intent>> _actions = {
@@ -174,6 +178,7 @@ class _NotificationHostState extends State<NotificationHost>
     if (oldWidget.service != widget.service) {
       _unsubscribe(oldWidget.service);
       _removeAllToasts();
+      _doNotDisturb = widget.service.doNotDisturb;
       _subscribe(widget.service);
       _seedToasts();
     }
@@ -269,7 +274,12 @@ class _NotificationHostState extends State<NotificationHost>
 
   void _handleServiceChanged() {
     setState(() {
-      if (widget.service.isCenterVisible) {
+      // Turning Do Not Disturb on hides every toast
+      // (`NotificationsToasts`, `onDidChangeFilter`).
+      final doNotDisturb = widget.service.doNotDisturb;
+      final enteredDoNotDisturb = doNotDisturb && !_doNotDisturb;
+      _doNotDisturb = doNotDisturb;
+      if (widget.service.isCenterVisible || enteredDoNotDisturb) {
         _removeAllToasts();
         return;
       }
@@ -349,14 +359,18 @@ class _NotificationHostState extends State<NotificationHost>
     final gap = modernUI
         ? WorkbenchLayoutConstants.modernNotificationToastGap
         : WorkbenchLayoutConstants.notificationToastGap;
-    return Actions(
-      actions: _actions,
-      child: Shortcuts(
-        shortcuts: const {
-          SingleActivator(LogicalKeyboardKey.escape):
-              _EscapeNotificationsIntent(),
-        },
-        child: _buildOverlay(theme, inset, gap),
+    return NotificationHostScope(
+      service: widget.service,
+      toastsVisible: _toasts.isNotEmpty,
+      child: Actions(
+        actions: _actions,
+        child: Shortcuts(
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.escape):
+                _EscapeNotificationsIntent(),
+          },
+          child: _buildOverlay(theme, inset, gap),
+        ),
       ),
     );
   }
@@ -871,4 +885,32 @@ class _ProgressIndicatorRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What a mounted [NotificationHost] tells the workbench beneath it: the
+/// service, and whether any toast shows. `WorkbenchStatusBar` reads it to
+/// render the bell (§spec:notification-bell).
+@internal
+class NotificationHostScope extends InheritedWidget {
+  /// The host's service.
+  final NotificationService service;
+
+  /// Whether at least one toast is on screen.
+  final bool toastsVisible;
+
+  const NotificationHostScope({
+    super.key,
+    required this.service,
+    required this.toastsVisible,
+    required super.child,
+  });
+
+  /// The nearest host's scope, or null when no host is mounted above
+  /// [context].
+  static NotificationHostScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<NotificationHostScope>();
+
+  @override
+  bool updateShouldNotify(NotificationHostScope oldWidget) =>
+      service != oldWidget.service || toastsVisible != oldWidget.toastsVisible;
 }

@@ -11,7 +11,7 @@ export 'src/layout_constants.dart';
 // Notification center (§spec:notification-center): service, value types, progress
 // controller, and host overlay widget.
 export 'src/notifications/notification.dart';
-export 'src/notifications/notification_host.dart';
+export 'src/notifications/notification_host.dart' hide NotificationHostScope;
 export 'src/notifications/notification_progress_controller.dart';
 export 'src/notifications/notification_service.dart';
 export 'src/theming/token_theme.dart';
