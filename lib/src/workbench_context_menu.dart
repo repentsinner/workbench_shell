@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meta/meta.dart';
 
 import 'layout_constants.dart';
+import 'workbench_view_container.dart';
 import 'workbench_view_menu.dart';
 
 /// A built-in context menu command (§spec:context-menus): the shell both
@@ -225,4 +226,30 @@ class _ContextMenuPopupState extends State<_ContextMenuPopup> {
       child: const SizedBox.shrink(),
     );
   }
+}
+
+/// Supplies the pane-header context menu of each view in the containers below
+/// it (§spec:context-menus).
+///
+/// `WorkbenchLayout` owns view visibility (§spec:view-container-title), so it
+/// builds the Hide and per-view entries; a [WorkbenchViewContainer] reads them
+/// here rather than through a public property.
+@internal
+class ViewPaneMenuScope extends InheritedWidget {
+  /// The full menu for [view]'s header: built-ins, then the host's entries.
+  final List<WorkbenchMenuEntry> Function(WorkbenchViewDescriptor view)
+  entriesFor;
+
+  const ViewPaneMenuScope({
+    super.key,
+    required this.entriesFor,
+    required super.child,
+  });
+
+  static ViewPaneMenuScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ViewPaneMenuScope>();
+
+  @override
+  bool updateShouldNotify(ViewPaneMenuScope oldWidget) =>
+      entriesFor != oldWidget.entriesFor;
 }

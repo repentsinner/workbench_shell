@@ -2526,6 +2526,184 @@ void main() {
     });
   });
 
+  group('pane and container context menus (§spec:context-menus)', () {
+    /// An Explorer container of Alpha, Beta and a non-hideable Gamma, with
+    /// host entries on Alpha's header and on the container title.
+    WorkbenchViewContainerSpec menuSpec(
+      String id, {
+      bool withGamma = true,
+      ValueChanged<bool>? onBetaVisibleChanged,
+      bool betaVisible = true,
+    }) {
+      if (id != 'explorer') return const WorkbenchViewContainerSpec(views: []);
+      return WorkbenchViewContainerSpec(
+        views: [
+          WorkbenchViewDescriptor(
+            id: 'a',
+            title: 'Alpha',
+            menuLabel: 'Alpha View',
+            bodyBuilder: (_) => const Text('body-a'),
+            contextMenuEntries: const [
+              WorkbenchViewMenuTab(
+                intent: _PaneHostIntent('a'),
+                label: 'Refresh Alpha',
+              ),
+            ],
+          ),
+          WorkbenchViewDescriptor(
+            id: 'b',
+            title: 'Beta',
+            visible: betaVisible,
+            onVisibleChanged: onBetaVisibleChanged,
+            bodyBuilder: (_) => const Text('body-b'),
+          ),
+          if (withGamma)
+            const WorkbenchViewDescriptor(
+              id: 'c',
+              title: 'Gamma',
+              canHide: false,
+              bodyBuilder: _emptyBody,
+            ),
+        ],
+        titleContextMenuEntries: const [
+          WorkbenchViewMenuTab(
+            intent: _PaneHostIntent('explorer'),
+            label: 'Collapse Folders',
+          ),
+        ],
+      );
+    }
+
+    Future<void> secondaryClick(WidgetTester tester, Finder target) async {
+      await tester.tap(target, buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+    }
+
+    /// The menu's rows as (label, checked or null, enabled), in order. A
+    /// checkbox row builds a [MenuItemButton] inside itself, so each row is
+    /// read from its outermost menu widget.
+    List<(String, bool?, bool)> rows(WidgetTester tester) {
+      return [
+        for (final element in find.byType(MenuItemButton).evaluate())
+          switch (element.findAncestorWidgetOfExactType<CheckboxMenuButton>()) {
+            CheckboxMenuButton(:final child, :final value, :final onChanged) =>
+              ((child! as Text).data!, value, onChanged != null),
+            null => (
+              ((element.widget as MenuItemButton).child! as Text).data!,
+              null,
+              (element.widget as MenuItemButton).onPressed != null,
+            ),
+          },
+      ];
+    }
+
+    Future<void> closeMenu(WidgetTester tester) async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a pane header lists Hide, the per-view checks, then host '
+        'entries', (tester) async {
+      await tester.pumpWidget(_buildApp(containerBuilder: menuSpec));
+      await secondaryClick(tester, find.text('Alpha'));
+
+      expect(rows(tester), [
+        ("Hide 'Alpha View'", null, true),
+        ('Alpha View', true, true),
+        ('Beta', true, true),
+        // canToggleVisibility false: shown, checked, not operable.
+        ('Gamma', true, false),
+        // No host action is registered, so the host entry renders disabled.
+        ('Refresh Alpha', null, false),
+      ]);
+      // Upstream's `1_hide`, `2_toggleVisibility` and host groups.
+      expect(find.byType(Divider), findsNWidgets(2));
+    });
+
+    testWidgets('Hide removes the pane and the title menu unchecks it', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_buildApp(containerBuilder: menuSpec));
+      await secondaryClick(tester, find.text('Beta'));
+      await tester.tap(find.text("Hide 'Beta'"));
+      await tester.pumpAndSettle();
+
+      expect(find.text('body-b'), findsNothing);
+      expect(find.text('Beta'), findsNothing);
+
+      await secondaryClick(tester, find.text('Explorer'));
+      expect(rows(tester), [
+        ('Alpha View', true, true),
+        ('Beta', false, true),
+        ('Gamma', true, false),
+        ('Collapse Folders', null, false),
+      ]);
+
+      // Checking it again from the title menu restores the pane.
+      await tester.tap(find.widgetWithText(CheckboxMenuButton, 'Beta'));
+      await tester.pumpAndSettle();
+      expect(find.text('body-b'), findsOneWidget);
+    });
+
+    testWidgets('Hide and the check are disabled on the only visible view', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _buildApp(containerBuilder: (id) => menuSpec(id, withGamma: false)),
+      );
+      await secondaryClick(tester, find.text('Beta'));
+      await tester.tap(find.text("Hide 'Beta'"));
+      await tester.pumpAndSettle();
+
+      await secondaryClick(tester, find.text('Alpha'));
+      expect(rows(tester).take(3), [
+        ("Hide 'Alpha View'", null, false),
+        ('Alpha View', true, false),
+        // A hidden view can always be shown again.
+        ('Beta', false, true),
+      ]);
+      await closeMenu(tester);
+    });
+
+    testWidgets('a host entry dispatches its intent', (tester) async {
+      final invoked = <String>[];
+      await tester.pumpWidget(
+        Actions(
+          actions: {
+            _PaneHostIntent: CallbackAction<_PaneHostIntent>(
+              onInvoke: (intent) => invoked.add(intent.id),
+            ),
+          },
+          child: _buildApp(containerBuilder: menuSpec),
+        ),
+      );
+      await secondaryClick(tester, find.text('Alpha'));
+      await tester.tap(find.text('Refresh Alpha'));
+      await tester.pumpAndSettle();
+      await secondaryClick(tester, find.text('Explorer'));
+      await tester.tap(find.text('Collapse Folders'));
+      await tester.pumpAndSettle();
+      expect(invoked, ['a', 'explorer']);
+    });
+
+    testWidgets('a controlled view reports the change instead of hiding', (
+      tester,
+    ) async {
+      final reported = <bool>[];
+      await tester.pumpWidget(
+        _buildApp(
+          containerBuilder: (id) =>
+              menuSpec(id, onBetaVisibleChanged: reported.add),
+        ),
+      );
+      await secondaryClick(tester, find.text('Beta'));
+      await tester.tap(find.text("Hide 'Beta'"));
+      await tester.pumpAndSettle();
+      expect(reported, [false]);
+      expect(find.text('body-b'), findsOneWidget);
+    });
+  });
+
   group('WorkbenchLayoutConstants', () {
     test('activity bar width is 48', () {
       expect(WorkbenchLayoutConstants.activityBarWidth, 48.0);
@@ -3874,4 +4052,10 @@ void main() {
       expect(sash.right, closeTo(sidebar.left, 0.001));
     });
   });
+}
+
+class _PaneHostIntent extends Intent {
+  final String id;
+
+  const _PaneHostIntent(this.id);
 }

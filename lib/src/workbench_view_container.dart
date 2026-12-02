@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'layout_constants.dart';
 import 'workbench_content.dart';
+import 'workbench_context_menu.dart';
 import 'workbench_layout_state.dart';
 import 'workbench_sash.dart';
 import 'workbench_surface_treatment.dart';
@@ -116,6 +117,12 @@ class WorkbenchViewDescriptor {
   /// container owns the header and the stacking chrome.
   final Widget Function(BuildContext) bodyBuilder;
 
+  /// The host's entries for this view's pane-header context menu
+  /// (§spec:context-menus), listed after the shell's Hide and per-view
+  /// visibility entries. Each command-bearing entry dispatches its intent like
+  /// a View menu entry (§spec:action-dispatch).
+  final List<WorkbenchMenuEntry> contextMenuEntries;
+
   const WorkbenchViewDescriptor({
     required this.id,
     required this.title,
@@ -132,6 +139,7 @@ class WorkbenchViewDescriptor {
     this.maximumBodySize,
     this.minimumBodySize,
     required this.bodyBuilder,
+    this.contextMenuEntries = const [],
   }) : assert(
          maximumBodySize == null || maximumBodySize >= 0,
          'maximumBodySize must be null, zero or more, or infinite',
@@ -162,6 +170,7 @@ class WorkbenchViewDescriptor {
     double? maximumBodySize,
     double? minimumBodySize,
     Widget Function(BuildContext)? bodyBuilder,
+    List<WorkbenchMenuEntry>? contextMenuEntries,
   }) {
     return WorkbenchViewDescriptor(
       id: id ?? this.id,
@@ -179,6 +188,7 @@ class WorkbenchViewDescriptor {
       maximumBodySize: maximumBodySize ?? this.maximumBodySize,
       minimumBodySize: minimumBodySize ?? this.minimumBodySize,
       bodyBuilder: bodyBuilder ?? this.bodyBuilder,
+      contextMenuEntries: contextMenuEntries ?? this.contextMenuEntries,
     );
   }
 }
@@ -245,6 +255,12 @@ class WorkbenchViewContainerSpec {
   /// in-window Material menu path the View menu bar uses.
   final List<WorkbenchMenuEntry> titleOverflowEntries;
 
+  /// Host-supplied entries for the container title's context menu
+  /// (§spec:context-menus), listed after the shell's per-view visibility
+  /// entries. Distinct from [titleOverflowEntries], as upstream keeps
+  /// `ViewContainerTitleContext` apart from the title's `⋯` menu.
+  final List<WorkbenchMenuEntry> titleContextMenuEntries;
+
   const WorkbenchViewContainerSpec({
     required this.views,
     this.title,
@@ -255,6 +271,7 @@ class WorkbenchViewContainerSpec {
     this.onSizesChangeEnd,
     this.titleActions = const [],
     this.titleOverflowEntries = const [],
+    this.titleContextMenuEntries = const [],
   });
 
   /// Returns a copy with the given fields replaced. Omitted fields keep their
@@ -273,6 +290,7 @@ class WorkbenchViewContainerSpec {
     void Function(Map<String, double> sizes)? onSizesChangeEnd,
     List<Widget>? titleActions,
     List<WorkbenchMenuEntry>? titleOverflowEntries,
+    List<WorkbenchMenuEntry>? titleContextMenuEntries,
   }) {
     return WorkbenchViewContainerSpec(
       views: views ?? this.views,
@@ -284,6 +302,8 @@ class WorkbenchViewContainerSpec {
       onSizesChangeEnd: onSizesChangeEnd ?? this.onSizesChangeEnd,
       titleActions: titleActions ?? this.titleActions,
       titleOverflowEntries: titleOverflowEntries ?? this.titleOverflowEntries,
+      titleContextMenuEntries:
+          titleContextMenuEntries ?? this.titleContextMenuEntries,
     );
   }
 }
@@ -947,6 +967,11 @@ class _WorkbenchViewContainerState extends State<WorkbenchViewContainer> {
     // no host callback — it is on whenever there are slots (§spec:view-stack).
     final reorderable = collapsible;
 
+    // Inside a `WorkbenchLayout` the layout supplies each header's built-in
+    // entries, since it owns view visibility; a standalone container offers
+    // the host's entries alone.
+    final menuScope = ViewPaneMenuScope.maybeOf(context);
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final children = <Widget>[];
@@ -981,9 +1006,13 @@ class _WorkbenchViewContainerState extends State<WorkbenchViewContainer> {
             boundedBody: true,
             // When reorder is enabled the header is a drag handle that carries
             // this pane's index (§spec:view-stack).
-            headerWrapper: reorderable
-                ? (header) => _draggableHeader(index, header)
-                : null,
+            // The header opens the view's context menu (§spec:context-menus);
+            // when reorder is enabled it is also a drag handle that carries
+            // this pane's index (§spec:view-stack).
+            headerWrapper: (header) => WorkbenchContextMenuRegion(
+              entries: menuScope?.entriesFor(view) ?? view.contextMenuEntries,
+              child: reorderable ? _draggableHeader(index, header) : header,
+            ),
             // The container owns the header focus stop so it can move focus
             // between headers for Up/Down traversal (§spec:view-pane-focus).
             headerFocusNode: _headerNodeFor(view.id),
