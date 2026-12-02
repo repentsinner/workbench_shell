@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'layout_constants.dart';
+import 'theming/scrollbar_style.dart';
 import 'workbench_intents.dart';
+import 'workbench_surface_treatment.dart';
 import 'workbench_theme.dart';
 
 /// A node in the View menu's descriptor tree (§spec:menu-model). The
@@ -405,6 +407,12 @@ List<Widget> buildMaterialMenuChildren(
 ThemeData workbenchMenuThemeData(BuildContext context) {
   final workbench = context.workbenchTheme;
   return Theme.of(context).copyWith(
+    // A popup that overflows scrolls with the shell's scrollbar
+    // (§spec:scrollbars).
+    scrollbarTheme: workbenchScrollbarTheme(
+      workbench,
+      modernUI: WorkbenchSurfaceTreatment.of(context),
+    ),
     menuBarTheme: MenuBarThemeData(style: workbenchMenuBarStyle(workbench)),
     menuButtonTheme: MenuButtonThemeData(
       style: workbenchMenuButtonStyle(workbench),

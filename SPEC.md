@@ -3784,17 +3784,30 @@ the host loaded.
 
 ### Scrollbars §spec:scrollbars
 
-- Scrollbars in shell-owned scroll regions (pane bodies, menus, the
-  notification center, overflowing tab strips) are 10px, and 8px under
-  Modern UI
+- Scrollbars in shell-owned scroll regions (pane bodies, menus and the
+  notification center) are 10px, and 8px under Modern UI
   ([`scrollableElement.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/scrollbar/scrollableElement.ts),
   [`modernUI.contribution.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/modernUI.contribution.ts)).
+  The editor tab strip keeps its own 3px slider
+  (§spec:editor-tab-overflow), because upstream sizes it through
+  `workbench.editor.titleScrollbarSizing` rather than the default.
+- The thumb runs the scrollbar's full thickness with no margin and is
+  at least 20px long
+  ([`scrollbarState.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/scrollbar/scrollbarState.ts)).
+  It is square, and rounds at `cornerRadius.small` under Modern UI
+  ([`roundedCorners.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/roundedCorners.css)).
+  Its thickness holds in every state.
 - The thumb resolves `scrollbarSlider.background`, then
   `scrollbarSlider.hoverBackground` on hover and
-  `scrollbarSlider.activeBackground` while dragged. A region scrolled
-  away from its top draws `scrollbar.shadow` along its top edge.
-- The host's Material scrollbars take the same theme through
-  `applyWorkbenchChrome`.
+  `scrollbarSlider.activeBackground` while dragged
+  ([`miscColors.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/platform/theme/common/colors/miscColors.ts)).
+  A pane body scrolled away from its top draws `scrollbar.shadow` in a
+  3px strip along its top edge, fading downward
+  ([`scrollbars.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/scrollbar/media/scrollbars.css)).
+- The host's Material scrollbars take the same sizes, shape and colours
+  through `applyWorkbenchChrome`. A `ThemeData` carries no surface
+  treatment, so they take the Modern UI size and radius, the treatment
+  the layout defaults to.
 
 ### Frosted glass §spec:frosted-glass
 
@@ -3899,6 +3912,10 @@ and makes a stale row visible on inspection.
 | `panelDefaultHeightRatio` | 1/3 | [`layout.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/layout.ts) — `PANEL_SIZE.defaultValue = … mainContainerDimension.height / 3` for a bottom panel | 1.148.0 |
 | `editorMinHeight` | 70 | [`editor.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/editor.ts) — `DEFAULT_EDITOR_MIN_DIMENSIONS = new Dimension(220, 70)` | 1.148.0 |
 | `notificationCardWidth` | 450 | [`notificationsToasts.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/notifications/notificationsToasts.ts) — `private static readonly MAX_WIDTH = 450` | 1.138.0 |
+| `scrollbarSize` | 10 | [`scrollableElement.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/scrollbar/scrollableElement.ts) — `DEFAULT_SCROLLBAR_SIZE = 10` | 1.148.0 |
+| `modernScrollbarSize` | 8 | [`modernUI.contribution.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/modernUI.contribution.ts) — `MODERN_UI_SCROLLBAR_SIZE = 8`, set as the global default while the treatment is on | 1.148.0 |
+| `scrollbarMinSliderSize` | 20 | [`scrollbarState.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/scrollbar/scrollbarState.ts) — `MINIMUM_SLIDER_SIZE = 20` | 1.148.0 |
+| `scrollbarShadowHeight` | 3 | [`scrollbars.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/scrollbar/media/scrollbars.css) — `.shadow.top { height: 3px }` | 1.148.0 |
 | `iconNotificationSeverity` | 18 | [`notificationsList.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/media/notificationsList.css) — `.notification-list-item-icon { font-size: 18px }`, the one codicon the workbench draws above the 16px default | 1.148.0 |
 
 **Constants without a VS Code peer.** Some
