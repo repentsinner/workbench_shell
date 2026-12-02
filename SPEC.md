@@ -1495,7 +1495,10 @@ test.
 host's `Action<Intent>` declaration names the intent at compile
 time. Private intents cannot satisfy this — any intent a menu
 item or shortcut dispatches shall be declared publicly either by
-the shell or by the host.
+the shell or by the host. A built-in context menu entry
+(§spec:context-menus) is the exception: the shell supplies the entry
+and handles it, so no host names its intent, and that intent stays
+internal to the shell.
 
 **Enable state**. Menu items render with a null `onPressed` (the
 Material disabled-chrome trigger, or a null `onSelected` on the
@@ -1821,6 +1824,11 @@ reads `tab.dragAndDropBorder`, which defaults to
 - The strip exposes each tab to assistive technology as a selectable
   tab carrying its label, its selected state and, when dirty, its
   unsaved state.
+- A tab is focusable, and the active tab is the strip's one keyboard
+  traversal stop, as `multiEditorTabsControl.ts` gives only the active
+  tab `tabIndex = 0`. A focused tab draws a one-stroke `focusBorder`
+  outline inside its box and hears the context-menu gestures of
+  §spec:context-menus. A click activates a tab without focusing it.
 
 ### Overflow §spec:editor-tab-overflow
 
@@ -2047,7 +2055,22 @@ built-in entries it implements, and one shell widget draws every menu.
 
 A built-in entry is disabled where upstream disables it: Hide on the
 last shown activity bar item or the last visible view, Close Others
-with one tab open, Close to the Right on the last tab.
+with one tab open, Close to the Right on the last tab. A separator
+divides the built-in entries from the host's, as upstream's menu groups
+do.
+
+**Editor tab entries** act on the tab the menu opened on, per the
+`1_close` group of `EditorTitleContext` in `editor.contribution.ts`.
+Each close is a request through `onEditorTabCloseRequested`, one per
+tab, so the host still decides whether each tab leaves
+(§spec:editor-tab-state). Close Others requests every other tab, Close
+to the Right every tab after it, Close Saved every tab that is not
+dirty, and Close All every tab. Without a close handler the menu holds
+the host's entries alone, because a close entry that closes nothing is
+an affordance the canon lacks (§spec:editor-tab-rendering). The host
+supplies a tab's entries through `WorkbenchEditorTab.contextMenuEntries`.
+A secondary click opens the menu without activating the tab, as
+upstream's mouse-down handler ignores every button but the primary.
 
 **Entries reuse the menu model.** Host entries are `WorkbenchMenuEntry`
 trees (§spec:menu-model), and their enable state comes from the
@@ -2062,9 +2085,11 @@ the shell already owns: container and view visibility
 own a second copy of the shell's rules about what may be hidden.
 
 **Gestures**: a secondary click, the keyboard context-menu key and
-Shift+F10 open the menu. A pointer-opened menu anchors at the pointer.
-An activity bar item's menu anchors at the item's bottom centre, as
-upstream does. A keyboard-opened menu anchors at the focused element.
+Shift+F10 open the menu. A pointer-opened menu anchors at the pointer,
+which upstream's `contextview.ts` treats as a 2px block, so the menu
+opens just below it. An activity bar item's menu anchors at the item's
+bottom centre, as upstream does. A keyboard-opened menu anchors below
+the focused element's leading edge, upstream's default element anchor.
 
 **Rendering**: the context menu is the in-window menu the menu bar uses
 on Windows and Linux (§spec:menu-bar), on every platform. Upstream uses
@@ -3899,6 +3924,7 @@ and makes a stale row visible on inspection.
 | `panelDefaultHeightRatio` | 1/3 | [`layout.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/layout.ts) — `PANEL_SIZE.defaultValue = … mainContainerDimension.height / 3` for a bottom panel | 1.148.0 |
 | `editorMinHeight` | 70 | [`editor.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/editor.ts) — `DEFAULT_EDITOR_MIN_DIMENSIONS = new Dimension(220, 70)` | 1.148.0 |
 | `notificationCardWidth` | 450 | [`notificationsToasts.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/notifications/notificationsToasts.ts) — `private static readonly MAX_WIDTH = 450` | 1.138.0 |
+| `contextMenuPointerAnchorSize` | 2 | [`contextview.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/contextview/contextview.ts) — `getAnchorRect` treats a mouse anchor as `width: 2, height: 2`, so a pointer-opened menu opens 2px below the pointer (§spec:context-menus) | 1.148.0 |
 | `iconNotificationSeverity` | 18 | [`notificationsList.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/media/notificationsList.css) — `.notification-list-item-icon { font-size: 18px }`, the one codicon the workbench draws above the 16px default | 1.148.0 |
 
 **Constants without a VS Code peer.** Some
