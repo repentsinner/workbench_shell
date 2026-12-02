@@ -8,8 +8,8 @@ import 'test_theme.dart';
 
 /// The bundled default themes set both section-header tokens (§spec:view-stack),
 /// so each pane header paints its band and inset rule. The shared fixture builds
-/// from an empty color map where both resolve null, suppressing both paints —
-/// the header keeps its canonical height either way. Tests that assert the band
+/// from an empty color map, where both resolve their registry defaults — the
+/// header keeps its canonical height either way. Tests that assert the band
 /// or the rule install a theme with the tokens set, mirroring the bundled-theme
 /// reality.
 Widget wrapWithChromeTheme(Widget child) {
