@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench_shell/src/frosted_glass.dart';
 import 'package:workbench_shell/workbench_shell.dart';
 
 import 'test_theme.dart';
@@ -678,7 +679,9 @@ void main() {
       await tester.pumpAndSettle();
 
       final panel = popupPanelOf(tester, 'MDI');
-      expect(panel.color, const Color(0xFF1F1F1F));
+      // Frosted glass is on by default (§spec:frosted-glass), so the panel
+      // fills menu.background at the glass opacity.
+      expect(panel.color, FrostedGlass.glassFill(const Color(0xFF1F1F1F)));
       expect(
         (panel.shape! as OutlinedBorder).side.color,
         const Color(0xFF454545),

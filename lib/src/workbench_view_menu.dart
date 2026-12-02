@@ -2,8 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'frosted_glass.dart';
 import 'layout_constants.dart';
 import 'workbench_intents.dart';
+import 'workbench_surface_treatment.dart';
 import 'workbench_theme.dart';
 
 /// A node in the View menu's descriptor tree (§spec:menu-model). The
@@ -268,7 +270,10 @@ class WorkbenchMenuBar extends StatelessWidget {
                 children: [
                   SubmenuButton(
                     style: _menuBarButtonStyle(workbench),
-                    menuChildren: _buildMaterialChildren(context, entries),
+                    menuChildren: frostedMenuChildren(
+                      context,
+                      _buildMaterialChildren(context, entries),
+                    ),
                     child: const Text('View'),
                   ),
                 ],
@@ -374,7 +379,10 @@ List<Widget> buildMaterialMenuChildren(
       switch (entry) {
         WorkbenchMenuSeparator() => const Divider(height: 1),
         WorkbenchMenuSubmenu(:final label, :final children) => SubmenuButton(
-          menuChildren: buildMaterialMenuChildren(context, children),
+          menuChildren: frostedMenuChildren(
+            context,
+            buildMaterialMenuChildren(context, children),
+          ),
           child: Text(label),
         ),
         final WorkbenchMenuActionEntry entry => _EnableAwareMenuEntry(
@@ -402,14 +410,29 @@ List<Widget> buildMaterialMenuChildren(
 /// [_menuBarButtonStyle], which a widget-level `style` lets them do. Shared by
 /// the View menu bar and the view-container title overflow popup
 /// (§spec:view-container-title) so both surfaces render identically.
+/// [children] for a shell popup panel, led by a frosted glass backdrop when
+/// glass is in force at [context] (§spec:frosted-glass). The panel's
+/// `Material` clips to its shape, so the backdrop blurs the workbench behind
+/// the whole panel; [workbenchMenuThemeData] translucents the fill above it.
+@internal
+List<Widget> frostedMenuChildren(
+  BuildContext context,
+  List<Widget> children,
+) => WorkbenchSurfaceTreatment.frostedGlassOf(context)
+    ? [FrostedGlass.backdrop(), ...children]
+    : children;
+
 ThemeData workbenchMenuThemeData(BuildContext context) {
   final workbench = context.workbenchTheme;
+  final frosted = WorkbenchSurfaceTreatment.frostedGlassOf(context);
   return Theme.of(context).copyWith(
     menuBarTheme: MenuBarThemeData(style: workbenchMenuBarStyle(workbench)),
     menuButtonTheme: MenuButtonThemeData(
       style: workbenchMenuButtonStyle(workbench),
     ),
-    menuTheme: MenuThemeData(style: workbenchMenuPanelStyle(workbench)),
+    menuTheme: MenuThemeData(
+      style: workbenchMenuPanelStyle(workbench, frostedGlass: frosted),
+    ),
     dividerTheme: DividerThemeData(color: workbench.menuSeparatorBackground),
   );
 }
@@ -487,10 +510,19 @@ ButtonStyle workbenchMenuButtonStyle(WorkbenchTheme workbench) {
 /// Panel styling for a popup menu, from the `menu.*` family. Shares its
 /// context-free shape with [workbenchMenuButtonStyle] for the same reason.
 @internal
-MenuStyle workbenchMenuPanelStyle(WorkbenchTheme workbench) {
+MenuStyle workbenchMenuPanelStyle(
+  WorkbenchTheme workbench, {
+  bool frostedGlass = false,
+}) {
   final menuBorder = workbench.menuBorder;
   return MenuStyle(
-    backgroundColor: WidgetStatePropertyAll(workbench.menuBackground),
+    // A frosted panel's fill lets the blurred workbench through
+    // (§spec:frosted-glass); [frostedMenuChildren] supplies the blur.
+    backgroundColor: WidgetStatePropertyAll(
+      frostedGlass
+          ? FrostedGlass.glassFill(workbench.menuBackground)
+          : workbench.menuBackground,
+    ),
     surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
     elevation: const WidgetStatePropertyAll(2),
     // `menu.border` is null outside high contrast — leave the side unset so

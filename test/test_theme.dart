@@ -18,13 +18,18 @@ final WorkbenchTheme testWorkbenchTheme = WorkbenchTheme.fromVscodeColorMap(
 /// [modernUI] and [density] publish the surface treatment the way
 /// `WorkbenchLayout` does (§spec:modern-ui-surfaces), so a primitive can be
 /// pumped under either treatment and density without hand-rolling the
-/// inherited widget. [theme] overrides the shared fixture for a test that
+/// inherited widget. [frostedGlass], [reduceTransparency] and [highContrast]
+/// publish the treatment's frosted glass inputs (§spec:frosted-glass).
+/// [theme] overrides the shared fixture for a test that
 /// needs particular tokens.
 Widget wrapWithTheme(
   Widget child, {
   bool modernUI = true,
   WorkbenchLayoutDensity density = WorkbenchLayoutDensity.standard,
   WorkbenchTheme? theme,
+  bool frostedGlass = true,
+  bool reduceTransparency = false,
+  bool highContrast = false,
 }) {
   return MaterialApp(
     theme: ThemeData.dark().copyWith(extensions: [theme ?? testWorkbenchTheme]),
@@ -32,6 +37,9 @@ Widget wrapWithTheme(
       body: WorkbenchSurfaceTreatment(
         modernUI: modernUI,
         density: density,
+        frostedGlass: frostedGlass,
+        reduceTransparency: reduceTransparency,
+        highContrast: highContrast,
         child: child,
       ),
     ),

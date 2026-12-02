@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../codicons.dart';
+import '../frosted_glass.dart';
 import '../layout_constants.dart';
 import '../workbench_surface_treatment.dart';
 import '../workbench_theme.dart';
@@ -516,9 +517,12 @@ class _SummaryCard extends StatelessWidget {
     final surfaceRadius = WorkbenchSurfaceTreatment.notificationSurfaceRadius(
       context,
     );
-    return DecoratedBox(
+    final frosted = WorkbenchSurfaceTreatment.frostedGlassOf(context);
+    final card = DecoratedBox(
       decoration: BoxDecoration(
-        color: theme.notificationBackground,
+        color: frosted
+            ? FrostedGlass.glassFill(theme.notificationBackground)
+            : theme.notificationBackground,
         borderRadius: surfaceRadius,
         border: Border.all(color: theme.notificationBorder),
       ),
@@ -598,6 +602,9 @@ class _SummaryCard extends StatelessWidget {
         ],
       ),
     );
+    return frosted
+        ? FrostedGlass(borderRadius: surfaceRadius, child: card)
+        : card;
   }
 }
 
@@ -622,6 +629,16 @@ class _NotificationCard extends StatelessWidget {
     required this.onHoverChanged,
     this.onCancelProgress,
   });
+
+  /// [child] clipped to the card's [radius], over the blurred workbench when
+  /// [frosted] (§spec:frosted-glass).
+  static Widget _clipCard({
+    required bool frosted,
+    required BorderRadius radius,
+    required Widget child,
+  }) => frosted
+      ? FrostedGlass(borderRadius: radius, child: child)
+      : ClipRRect(borderRadius: radius, child: child);
 
   IconData _iconFor(NotificationSeverity severity) {
     switch (severity) {
@@ -650,6 +667,9 @@ class _NotificationCard extends StatelessWidget {
     final cardRadius = WorkbenchSurfaceTreatment.notificationSurfaceRadius(
       context,
     );
+    // Under frosted glass the card's fill lets the blurred workbench through
+    // (§spec:frosted-glass); the blur takes the place of the plain clip.
+    final frosted = WorkbenchSurfaceTreatment.frostedGlassOf(context);
     // Severity accent renders as a leading stripe positioned inside
     // the rounded card. Flutter forbids mixing a non-uniform Border
     // with borderRadius, so the stripe is a sibling Positioned widget
@@ -665,11 +685,14 @@ class _NotificationCard extends StatelessWidget {
       child: MouseRegion(
         onEnter: (_) => onHoverChanged(true),
         onExit: (_) => onHoverChanged(false),
-        child: ClipRRect(
-          borderRadius: cardRadius,
+        child: _clipCard(
+          frosted: frosted,
+          radius: cardRadius,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: theme.notificationBackground,
+              color: frosted
+                  ? FrostedGlass.glassFill(theme.notificationBackground)
+                  : theme.notificationBackground,
               borderRadius: cardRadius,
               border: Border.all(color: theme.notificationBorder),
             ),

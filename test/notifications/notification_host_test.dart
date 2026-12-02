@@ -7,10 +7,14 @@ import 'package:workbench_shell/workbench_shell.dart';
 
 import '../test_theme.dart';
 
+/// Pumps the host with frosted glass off, so the cards keep the solid
+/// `notifications.background` fill these tests locate them by; the glass
+/// treatment has its own tests (§spec:frosted-glass).
 Widget _host(NotificationService service, {Widget? child, bool modernUI = true}) {
   return wrapWithTheme(
     NotificationHost(service: service, child: child),
     modernUI: modernUI,
+    frostedGlass: false,
   );
 }
 

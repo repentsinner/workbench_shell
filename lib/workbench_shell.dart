@@ -38,6 +38,7 @@ export 'src/workbench_view_container.dart';
 // (§spec:chrome-material-theming), but they are not public API.
 export 'src/workbench_view_menu.dart'
     hide
+        frostedMenuChildren,
         workbenchMenuBarStyle,
         workbenchMenuButtonStyle,
         workbenchMenuPanelStyle;

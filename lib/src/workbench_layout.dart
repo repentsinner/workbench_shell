@@ -669,6 +669,20 @@ class WorkbenchLayout extends StatefulWidget {
   /// the shell raises no change of its own today.
   final ValueChanged<bool>? onModernUIChanged;
 
+  /// Whether menus, hovers and notification toasts draw as frosted glass
+  /// under the Modern UI treatment: their fill at 80% opacity over a blur of
+  /// the workbench behind them (§spec:frosted-glass). Mirrors VS Code's
+  /// `workbench.modernUIFrostedGlass`, which defaults to true. No effect
+  /// while [modernUI] resolves false.
+  final bool frostedGlass;
+
+  /// Whether the operating system asks for reduced transparency. Flutter
+  /// exposes no such signal, so the host reports it; true draws every
+  /// frosted surface solid, as upstream does under
+  /// `prefers-reduced-transparency` or `workbench.reduceTransparency`
+  /// (§spec:frosted-glass).
+  final bool reduceTransparency;
+
   /// Ordered membership of the secondary side bar (§spec:secondary-sidebar).
   /// Each id resolves through [containerBuilder]; the bar's title row renders
   /// one compact text-label tab per member — labeled by the spec's `title`
@@ -796,6 +810,8 @@ class WorkbenchLayout extends StatefulWidget {
     this.initialModernUI = true,
     this.modernUI,
     this.onModernUIChanged,
+    this.frostedGlass = true,
+    this.reduceTransparency = false,
     this.secondaryViewContainerIds = const [],
     this.initialSecondaryActiveViewContainerId,
     this.secondaryActiveViewContainerId,
@@ -1324,6 +1340,8 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
       return WorkbenchSurfaceTreatment(
         modernUI: _modernUI,
         density: _layoutDensity,
+        frostedGlass: widget.frostedGlass,
+        reduceTransparency: widget.reduceTransparency,
         child: Scaffold(
           backgroundColor: _backdrop(theme),
           body: SafeArea(child: editorContent),
@@ -1664,6 +1682,8 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
     return WorkbenchSurfaceTreatment(
       modernUI: modernUI,
       density: density,
+      frostedGlass: widget.frostedGlass,
+      reduceTransparency: widget.reduceTransparency,
       child: Scaffold(
         backgroundColor: _backdrop(theme),
         body: SafeArea(
@@ -2605,14 +2625,17 @@ class _Sidebar extends StatelessWidget {
     final menuChildren = spec.titleOverflowEntries.isEmpty
         ? viewItems
         : <Widget>[
-            SubmenuButton(menuChildren: viewItems, child: const Text('Views')),
+            SubmenuButton(
+              menuChildren: frostedMenuChildren(context, viewItems),
+              child: const Text('Views'),
+            ),
             const Divider(height: 1),
             ...buildMaterialMenuChildren(context, spec.titleOverflowEntries),
           ];
     return Theme(
       data: workbenchMenuThemeData(context),
       child: MenuAnchor(
-        menuChildren: menuChildren,
+        menuChildren: frostedMenuChildren(context, menuChildren),
         builder: (context, controller, child) => WorkbenchHover(
           message: 'Views and More Actions…',
           child: IconButton(

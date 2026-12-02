@@ -9,9 +9,10 @@ import 'test_theme.dart';
 
 /// Two hover targets side by side, abutting, so the pointer moves from one
 /// straight into the other — the neighbouring-items case §spec:hovers names.
-Widget _pair({bool modernUI = true}) {
+Widget _pair({bool modernUI = true, bool frostedGlass = true}) {
   return wrapWithTheme(
     modernUI: modernUI,
+    frostedGlass: frostedGlass,
     const Center(
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -184,7 +185,8 @@ void main() {
 
   group('WorkbenchHover appearance (§spec:hovers)', () {
     testWidgets('paints the editorHoverWidget tokens', (tester) async {
-      await tester.pumpWidget(_pair());
+      // Solid: frosted glass translucents the fill (§spec:frosted-glass).
+      await tester.pumpWidget(_pair(frostedGlass: false));
       await _hover(tester, find.byKey(const Key('a')));
       await _settleShown(tester);
 
