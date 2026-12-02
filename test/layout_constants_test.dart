@@ -83,6 +83,12 @@ void main() {
       // Records the canonical literal values so an accidental edit fails
       // loudly. Each value cites its VS Code upstream in SPEC §spec:layout-constants-canon's
       // canonical source table.
+      test('high-contrast outline geometry matches multiEditorTabsControl.ts '
+          'and activitybarPart.ts', () {
+        expect(WorkbenchLayoutConstants.editorTabContrastOutlineOffset, -5.0);
+        expect(WorkbenchLayoutConstants.activityBarContrastOutlinePadding, 6.0);
+      });
+
       test('statusBarHeight matches statusbarpart.css (22px)', () {
         expect(WorkbenchLayoutConstants.statusBarHeight, 22.0);
       });

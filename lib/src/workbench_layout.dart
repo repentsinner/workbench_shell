@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'activity_bar_item.dart';
 import 'codicons.dart';
+import 'contrast_outline.dart';
 import 'layout_constants.dart';
 import 'theming/hover_style.dart';
 import 'workbench_editor_tabs.dart';
@@ -2161,8 +2162,15 @@ class _ActivityBar extends StatelessWidget {
 /// a square cell at the bar's full width marked by a border on the bar's outer
 /// edge — away from the side bar, VS Code's mirrored `activeBorder`. The stripe
 /// is reserved transparently on every item, so selecting one never reflows the
-/// column, and the affordance carries no hover state of its own.
-class _BaseActivityBarIcon extends StatelessWidget {
+/// column, and the affordance carries no hover state of its own outside high
+/// contrast.
+///
+/// With `contrastActiveBorder` set, the item outlines the padded icon box
+/// instead: solid while active, dashed on hover, and the stripe stays hidden,
+/// because upstream shows it in high contrast only while the item holds
+/// keyboard focus (`activitybarPart.ts`, `activityaction.css`,
+/// §spec:high-contrast).
+class _BaseActivityBarIcon extends StatefulWidget {
   final ActivityBarItem item;
   final bool active;
   final VoidCallback onTap;
@@ -2178,35 +2186,71 @@ class _BaseActivityBarIcon extends StatelessWidget {
   });
 
   @override
+  State<_BaseActivityBarIcon> createState() => _BaseActivityBarIconState();
+}
+
+class _BaseActivityBarIconState extends State<_BaseActivityBarIcon> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
+    final theme = widget.theme;
+    final active = widget.active;
+    final outline = theme.contrastActiveBorder;
     final indicator = BorderSide(
-      color: active ? theme.activityBarActiveBorder : Colors.transparent,
+      color: active && outline == null
+          ? theme.activityBarActiveBorder
+          : Colors.transparent,
       width: WorkbenchLayoutConstants.activityBarIndicatorWidth,
     );
-    final onRight = position == WorkbenchSidebarPosition.right;
-    return Tooltip(
-      message: item.label,
-      preferBelow: false,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: WorkbenchLayoutConstants.activityBarWidth,
-          height: WorkbenchLayoutConstants.activityBarWidth,
-          decoration: BoxDecoration(
-            border: Border(
-              left: onRight ? BorderSide.none : indicator,
-              right: onRight ? indicator : BorderSide.none,
+    final onRight = widget.position == WorkbenchSidebarPosition.right;
+    Widget icon = Icon(
+      widget.item.icon,
+      color: active
+          ? theme.activityBarForeground
+          : theme.activityBarInactiveForeground,
+      size: WorkbenchLayoutConstants.iconActivityBar,
+    );
+    if (outline != null) {
+      icon = Center(
+        child: ContrastOutline(
+          color: active || _hovered ? outline : null,
+          style: active
+              ? ContrastOutlineStyle.solid
+              : ContrastOutlineStyle.dashed,
+          child: Padding(
+            padding: const EdgeInsets.all(
+              WorkbenchLayoutConstants.activityBarContrastOutlinePadding,
             ),
-          ),
-          child: Icon(
-            item.icon,
-            color: active
-                ? theme.activityBarForeground
-                : theme.activityBarInactiveForeground,
-            size: WorkbenchLayoutConstants.iconActivityBar,
+            child: icon,
           ),
         ),
+      );
+    }
+    final Widget cell = GestureDetector(
+      onTap: widget.onTap,
+      child: Container(
+        width: WorkbenchLayoutConstants.activityBarWidth,
+        height: WorkbenchLayoutConstants.activityBarWidth,
+        decoration: BoxDecoration(
+          border: Border(
+            left: onRight ? BorderSide.none : indicator,
+            right: onRight ? indicator : BorderSide.none,
+          ),
+        ),
+        child: icon,
       ),
+    );
+    return Tooltip(
+      message: widget.item.label,
+      preferBelow: false,
+      child: outline == null
+          ? cell
+          : MouseRegion(
+              onEnter: (_) => setState(() => _hovered = true),
+              onExit: (_) => setState(() => _hovered = false),
+              child: cell,
+            ),
     );
   }
 }
@@ -2256,7 +2300,13 @@ class _ActivityBarIconState extends State<_ActivityBarIcon> {
   Widget build(BuildContext context) {
     final theme = widget.theme;
     final hovered = _hovered && !widget.active;
-    final Color? indicator = widget.active
+    // High contrast outlines the indicator square instead of filling it,
+    // solid while active and dashed on hover (`activityBar.css`,
+    // §spec:high-contrast).
+    final outline = theme.contrastActiveBorder;
+    final Color? indicator = outline != null
+        ? null
+        : widget.active
         ? theme.activityBarItemActiveBackground
         : hovered
         ? theme.activityBarItemHoverBackground
@@ -2287,7 +2337,15 @@ class _ActivityBarIconState extends State<_ActivityBarIcon> {
                 // Only the selected and hovered states paint a fill; an
                 // inactive item wraps no decoration at all.
                 child: indicator == null
-                    ? _icon(foreground)
+                    ? ContrastOutline(
+                        color: widget.active || hovered ? outline : null,
+                        style: widget.active
+                            ? ContrastOutlineStyle.solid
+                            : ContrastOutlineStyle.dashed,
+                        offset: -WorkbenchLayoutConstants.strokeThickness,
+                        borderRadius: _indicatorRadius,
+                        child: _icon(foreground),
+                      )
                     : DecoratedBox(
                         decoration: BoxDecoration(
                           color: indicator,
@@ -2682,13 +2740,23 @@ class _SecondaryBarTabState extends State<_SecondaryBarTab> {
             ),
           ),
           alignment: Alignment.center,
-          child: Text(
-            WorkbenchSurfaceTreatment.titleCasing(context, widget.label),
-            style: WorkbenchSurfaceTreatment.partTitleStyle(
-              context,
-              theme,
-            ).copyWith(color: color),
-            overflow: TextOverflow.ellipsis,
+          // High contrast outlines the label, solid while active and dashed
+          // while hovered (`paneCompositePart.css`, §spec:high-contrast).
+          child: ContrastOutline(
+            color: widget.active || _hovering
+                ? theme.contrastActiveBorder
+                : null,
+            style: widget.active
+                ? ContrastOutlineStyle.solid
+                : ContrastOutlineStyle.dashed,
+            child: Text(
+              WorkbenchSurfaceTreatment.titleCasing(context, widget.label),
+              style: WorkbenchSurfaceTreatment.partTitleStyle(
+                context,
+                theme,
+              ).copyWith(color: color),
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ),
       ),

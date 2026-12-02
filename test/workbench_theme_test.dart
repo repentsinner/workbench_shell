@@ -2549,6 +2549,36 @@ void main() {
       expect(of('hc-light').focusBorder, isNot(of('vs').focusBorder));
     });
 
+    test('toolbar.hoverOutline is contrastActiveBorder in high contrast', () {
+      expect(of('vs-dark').toolbarHoverOutline, isNull);
+      expect(of('vs').toolbarHoverOutline, isNull);
+      final hc = of('hc-black');
+      expect(hc.toolbarHoverOutline, hc.contrastActiveBorder);
+      const red = Color(0xFFFF0000);
+      expect(of('vs-dark', {'toolbar.hoverOutline': red}).toolbarHoverOutline,
+          red);
+    });
+
+    test('drawsContrastOutlines follows contrastActiveBorder', () {
+      expect(of('vs-dark').drawsContrastOutlines, isFalse);
+      expect(of('hc-light').drawsContrastOutlines, isTrue);
+      expect(
+        of('vs-dark', {'contrastActiveBorder': const Color(0xFFFF0000)})
+            .drawsContrastOutlines,
+        isTrue,
+      );
+    });
+
+    test('toolbarHoverOutline takes part in copyWith, lerp and equality', () {
+      final base = of('vs-dark');
+      const c = Color(0xFF654321);
+      final changed = base.copyWith(toolbarHoverOutline: c);
+      expect(changed.toolbarHoverOutline, c);
+      expect(changed, isNot(base));
+      expect(changed.hashCode, isNot(base.hashCode));
+      expect(base.lerp(changed, 1).toolbarHoverOutline, c);
+    });
+
     test('new tokens take part in copyWith, lerp and equality', () {
       final base = of('vs-dark');
       const c = Color(0xFF654321);

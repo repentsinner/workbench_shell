@@ -40,6 +40,13 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
   /// whenever this is set, whatever the theme type (§spec:high-contrast).
   final Color? contrastActiveBorder;
 
+  /// Whether the chrome draws outlines instead of fills: true whenever
+  /// [contrastActiveBorder] is set. Upstream's theming participants switch
+  /// on that token rather than on the theme type (§spec:high-contrast), and
+  /// a surface that drops a translucent treatment in high contrast reads
+  /// this.
+  bool get drawsContrastOutlines => contrastActiveBorder != null;
+
   // ---- Activity bar ----
   final Color activityBarBackground;
 
@@ -370,6 +377,12 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
   /// back to [listHoverBackground], so a hand-built theme needs no new
   /// argument.
   final Color toolbarHoverBackground;
+
+  /// Dashed outline around a hovered toolbar action. VS Code
+  /// `toolbar.hoverOutline`, registered null outside high contrast and
+  /// `contrastActiveBorder` in it; workbench `style.css` draws it 1px dashed
+  /// just inside the action's box.
+  final Color? toolbarHoverOutline;
 
   // ---- Semantic status ----
   final Color errorForeground;
@@ -838,6 +851,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     this.contrastActiveBorder,
     Color? activityBarActiveBorder,
     this.editorGroupHeaderBorder,
+    this.toolbarHoverOutline,
   }) : activityBarActiveBorder =
            activityBarActiveBorder ?? activityBarForeground,
        tabDivider = tabDivider ?? tabBorder,
@@ -1943,6 +1957,11 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       themeType: type,
       contrastBorder: contrastBorder,
       contrastActiveBorder: contrastActiveBorder,
+      // editorColors.ts: null outside high contrast, contrastActiveBorder in
+      // it.
+      toolbarHoverOutline:
+          map['toolbar.hoverOutline'] ??
+          pick<Color?>(null, null, contrastActiveBorder, contrastActiveBorder),
     );
   }
 
@@ -2110,6 +2129,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? contrastActiveBorder,
     Color? activityBarActiveBorder,
     Color? editorGroupHeaderBorder,
+    Color? toolbarHoverOutline,
   }) {
     return WorkbenchTheme(
       activityBarBackground:
@@ -2354,6 +2374,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
           activityBarActiveBorder ?? this.activityBarActiveBorder,
       editorGroupHeaderBorder:
           editorGroupHeaderBorder ?? this.editorGroupHeaderBorder,
+      toolbarHoverOutline: toolbarHoverOutline ?? this.toolbarHoverOutline,
     );
   }
 
@@ -2747,6 +2768,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
         editorGroupHeaderBorder,
         other.editorGroupHeaderBorder,
       ),
+      toolbarHoverOutline: cn(toolbarHoverOutline, other.toolbarHoverOutline),
     );
   }
 
@@ -2935,7 +2957,8 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
           contrastBorder == other.contrastBorder &&
           contrastActiveBorder == other.contrastActiveBorder &&
           activityBarActiveBorder == other.activityBarActiveBorder &&
-          editorGroupHeaderBorder == other.editorGroupHeaderBorder;
+          editorGroupHeaderBorder == other.editorGroupHeaderBorder &&
+          toolbarHoverOutline == other.toolbarHoverOutline;
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
@@ -3101,6 +3124,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     contrastActiveBorder,
     activityBarActiveBorder,
     editorGroupHeaderBorder,
+    toolbarHoverOutline,
   ]);
 }
 

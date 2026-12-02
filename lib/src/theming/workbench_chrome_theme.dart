@@ -332,6 +332,11 @@ ThemeData applyWorkbenchChrome(ThemeData base, WorkbenchTheme chrome) {
               : iconButtonHover.backgroundColor?.resolve(states),
         ),
         overlayColor: iconButtonHover.overlayColor,
+        // A hovered action takes the dashed `toolbar.hoverOutline` in high
+        // contrast; every other state keeps the flat button shape.
+        shape: WidgetStateProperty.resolveWith(
+          (states) => iconButtonHover.shape?.resolve(states) ?? buttonShape,
+        ),
         side: WidgetStateProperty.resolveWith(
           (states) => BorderSide(
             color: states.contains(WidgetState.selected)

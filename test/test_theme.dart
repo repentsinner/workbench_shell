@@ -106,3 +106,10 @@ Future<TestGesture> hover(WidgetTester tester, Finder target) async {
   await tester.pump();
   return pointer;
 }
+
+/// Shared high-contrast dark fixture: every token at its `hc-black` registry
+/// default, so `contrastActiveBorder` is set and the chrome draws outlines
+/// (§spec:high-contrast).
+final WorkbenchTheme testHighContrastTheme = WorkbenchTheme.fromVscodeColorMap(
+  const VscodeColorMap(name: 'HC', baseType: 'hc-black', colors: {}),
+);
