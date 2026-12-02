@@ -507,6 +507,8 @@ class _WorkbenchHomeState extends State<WorkbenchHome> {
       id: 'search',
       label: 'Search',
       icon: Symbols.search_rounded,
+      // A count above 999 abbreviates to thousands (§spec:activity-bar-badges).
+      badge: WorkbenchBadge.number(1200, description: '1200 results'),
     ),
     ActivityBarItem(
       id: 'buttons',

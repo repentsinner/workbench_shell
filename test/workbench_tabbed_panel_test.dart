@@ -360,17 +360,15 @@ void main() {
 
         // Count rendered.
         expect(find.text('3'), findsOneWidget);
-        // The pill is painted in the badge accent
-        // (`badge.background`), which is a separate slot from the
-        // panel-active underline — same colour in some themes,
-        // different in others (Light Modern paints the badge in a
-        // saturated blue against a near-black underline).
+        // The deprecated PanelTabBadge renders as a number badge, painted
+        // in `panelTitleBadge.*` (`panelPart.ts`), a separate slot from the
+        // panel-active underline.
         // Resolve the rounded container with that fill.
         final containers = tester.widgetList<Container>(find.byType(Container));
         final pill = containers.firstWhere((c) {
           final deco = c.decoration;
           if (deco is! BoxDecoration) return false;
-          return deco.color == testWorkbenchTheme.badgeBackground;
+          return deco.color == testWorkbenchTheme.panelTitleBadgeBackground;
         }, orElse: () => Container());
         expect(pill.decoration, isA<BoxDecoration>());
         // `paneCompositePart.css` rounds the composite bar's badge at 10px
@@ -385,7 +383,7 @@ void main() {
         final count = tester.widget<Text>(find.text('3')).style!;
         expect(count.fontSize, testWorkbenchTheme.smallText.fontSize);
         expect(count.fontWeight, FontWeight.w400);
-        expect(count.color, testWorkbenchTheme.badgeForeground);
+        expect(count.color, testWorkbenchTheme.panelTitleBadgeForeground);
       },
     );
 

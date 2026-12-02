@@ -4,6 +4,7 @@ import 'codicons.dart';
 import 'connected_tab_indicator.dart';
 import 'layout_constants.dart';
 import 'theming/hover_style.dart';
+import 'workbench_badge.dart';
 import 'workbench_panel.dart';
 import 'workbench_surface_treatment.dart';
 import 'workbench_theme.dart';
@@ -18,12 +19,10 @@ import 'workbench_theme.dart';
 ///
 /// **Canonical rendering**. The tab strip renders the label the host supplies
 /// (§spec:chrome-typography-canon); base VS Code uppercases it. Hosts that
-/// want a count-style badge supply [badge] as a typed
-/// [PanelTabBadge] carrying the count; the shell paints the inline
-/// pill in the panel-active accent colour (matching the active-tab
-/// underline) — VS Code does not vary the badge by severity.
-/// Badges that don't fit the count-only shape belong in the panel
-/// content, not the tab strip — there is no widget escape hatch.
+/// want a badge supply [workbenchBadge] (a count, an icon, or progress); the
+/// shell paints it inline after the label in `panelTitleBadge.*`, or in the
+/// severity colours for a warning or error icon (§spec:activity-bar-badges).
+/// There is no widget escape hatch.
 @immutable
 class WorkbenchPanelTab {
   /// Stable id used by hosts to focus a tab via
@@ -34,8 +33,22 @@ class WorkbenchPanelTab {
   /// (§spec:chrome-typography-canon).
   final String label;
 
-  /// Optional inline badge rendered next to the label.
+  /// Earlier count-only badge. Rendered when [workbenchBadge] is null.
+  @Deprecated(
+    'Use workbenchBadge. This field will be removed in the next major '
+    'release.',
+  )
+  // ignore: deprecated_member_use_from_same_package
   final PanelTabBadge? badge;
+
+  /// Optional badge rendered inline after the label
+  /// (§spec:activity-bar-badges).
+  final WorkbenchBadge? workbenchBadge;
+
+  /// The badge the tab renders: [workbenchBadge], else the deprecated
+  /// [badge].
+  // ignore: deprecated_member_use_from_same_package
+  WorkbenchBadge? get effectiveBadge => workbenchBadge ?? badge;
 
   /// Builds the body for this tab. Called once per build cycle the
   /// tab is laid out — the primitive does not cache the result.
@@ -45,7 +58,12 @@ class WorkbenchPanelTab {
     required this.id,
     required this.label,
     required this.contentBuilder,
+    @Deprecated(
+      'Use workbenchBadge. This parameter will be removed in the next '
+      'major release.',
+    )
     this.badge,
+    this.workbenchBadge,
   });
 }
 
@@ -314,7 +332,7 @@ class _WorkbenchTabbedPanelState extends State<WorkbenchTabbedPanel>
                   ? WorkbenchLayoutConstants.connectedPaneTabPadding
                   : WorkbenchLayoutConstants.panelTabPadding,
               dividerColor: modernUI ? theme.tabDivider : null,
-              child: _buildTabLabel(context, theme, widget.tabs[i]),
+              child: _buildTabLabel(context, widget.tabs[i], modernUI),
             ),
           ),
       ],
@@ -385,45 +403,42 @@ class _WorkbenchTabbedPanelState extends State<WorkbenchTabbedPanel>
     );
   }
 
-  /// Canonical tab label: the host's string plus an optional severity pill.
-  /// The treatment renders the label `capitalize` and upstream's own strings
-  /// are already cased, so the shell transforms nothing; base VS Code
-  /// uppercases (§spec:chrome-typography-canon).
+  /// Canonical tab label: the host's string plus an optional badge inline
+  /// after it (`paneCompositePart.css` `.badge { margin-left: 2px }`). The
+  /// treatment renders the label `capitalize` and upstream's own strings are
+  /// already cased, so the shell transforms nothing; base VS Code uppercases
+  /// (§spec:chrome-typography-canon). A badge's description reaches the tab's
+  /// tooltip and semantics label (`compositeBarActions.ts` `computeTitle`).
   Widget _buildTabLabel(
     BuildContext context,
-    WorkbenchTheme theme,
     WorkbenchPanelTab tab,
+    bool modernUI,
   ) {
     final label = WorkbenchSurfaceTreatment.titleCasing(context, tab.label);
-    final badge = tab.badge;
+    final badge = tab.effectiveBadge;
     if (badge == null) {
       return Text(label);
     }
-    return Row(
+    final title = workbenchBadgeTitle(tab.label, badge);
+    final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(label),
-        const SizedBox(width: WorkbenchLayoutConstants.spacingSize40),
-        _badgePill(theme, badge),
+        const SizedBox(width: WorkbenchLayoutConstants.panelBadgeGap),
+        WorkbenchBadgeView(
+          badge: badge,
+          surface: WorkbenchBadgeSurface.panelTab,
+          modernUI: modernUI,
+        ),
       ],
     );
-  }
-
-  Widget _badgePill(WorkbenchTheme theme, PanelTabBadge badge) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: WorkbenchLayoutConstants.spacingSize60,
-        vertical: WorkbenchLayoutConstants.spacingSize20,
-      ),
-      decoration: BoxDecoration(
-        color: theme.badgeBackground,
-        borderRadius: const BorderRadius.all(
-          Radius.circular(WorkbenchLayoutConstants.compositeBarBadgeRadius),
-        ),
-      ),
-      child: Text(
-        '${badge.count}',
-        style: theme.smallText.copyWith(color: theme.badgeForeground),
+    if (title == tab.label) return row;
+    return Tooltip(
+      message: title,
+      child: Semantics(
+        label: title,
+        excludeSemantics: true,
+        child: row,
       ),
     );
   }

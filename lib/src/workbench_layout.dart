@@ -6,6 +6,7 @@ import 'activity_bar_item.dart';
 import 'codicons.dart';
 import 'layout_constants.dart';
 import 'theming/hover_style.dart';
+import 'workbench_badge.dart';
 import 'workbench_editor_tabs.dart';
 import 'workbench_layout_state.dart';
 import 'workbench_sash.dart';
@@ -2244,9 +2245,15 @@ class _BaseActivityBarIcon extends StatelessWidget {
       width: WorkbenchLayoutConstants.activityBarIndicatorWidth,
     );
     final onRight = position == WorkbenchSidebarPosition.right;
-    return Tooltip(
-      message: item.label,
-      preferBelow: false,
+    final icon = Icon(
+      item.icon,
+      color: active
+          ? theme.activityBarForeground
+          : theme.activityBarInactiveForeground,
+      size: WorkbenchLayoutConstants.iconActivityBar,
+    );
+    return _ActivityBarItemTitle(
+      item: item,
       child: GestureDetector(
         onTap: onTap,
         child: Container(
@@ -2258,12 +2265,14 @@ class _BaseActivityBarIcon extends StatelessWidget {
               right: onRight ? indicator : BorderSide.none,
             ),
           ),
-          child: Icon(
-            item.icon,
-            color: active
-                ? theme.activityBarForeground
-                : theme.activityBarInactiveForeground,
-            size: WorkbenchLayoutConstants.iconActivityBar,
+          // The badge slot stays in the tree while the item has no badge, so
+          // a progress badge cleared mid-hold keeps its timer.
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              icon,
+              _ActivityBarBadge(badge: item.badge, modernUI: false),
+            ],
           ),
         ),
       ),
@@ -2326,9 +2335,25 @@ class _ActivityBarIconState extends State<_ActivityBarIcon> {
         : hovered
         ? theme.activityBarItemHoverForeground
         : theme.activityBarInactiveForeground;
-    return Tooltip(
-      message: widget.item.label,
-      preferBelow: false,
+    final cell = Center(
+      child: SizedBox(
+        width: WorkbenchLayoutConstants.activityBarItemIndicatorSize,
+        height: WorkbenchLayoutConstants.activityBarItemIndicatorSize,
+        // Only the selected and hovered states paint a fill; an
+        // inactive item wraps no decoration at all.
+        child: indicator == null
+            ? _icon(foreground)
+            : DecoratedBox(
+                decoration: BoxDecoration(
+                  color: indicator,
+                  borderRadius: _indicatorRadius,
+                ),
+                child: _icon(foreground),
+              ),
+      ),
+    );
+    return _ActivityBarItemTitle(
+      item: widget.item,
       child: MouseRegion(
         // A bare GestureDetector supplies no cursor, so the pointer stays an
         // arrow over a clickable target without this.
@@ -2340,25 +2365,61 @@ class _ActivityBarIconState extends State<_ActivityBarIcon> {
           child: SizedBox(
             width: WorkbenchLayoutConstants.activityBarRailWidth,
             height: WorkbenchLayoutConstants.activityBarItemHeight,
-            child: Center(
-              child: SizedBox(
-                width: WorkbenchLayoutConstants.activityBarItemIndicatorSize,
-                height: WorkbenchLayoutConstants.activityBarItemIndicatorSize,
-                // Only the selected and hovered states paint a fill; an
-                // inactive item wraps no decoration at all.
-                child: indicator == null
-                    ? _icon(foreground)
-                    : DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: indicator,
-                          borderRadius: _indicatorRadius,
-                        ),
-                        child: _icon(foreground),
-                      ),
-              ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                cell,
+                _ActivityBarBadge(badge: widget.item.badge, modernUI: true),
+              ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// An activity bar item's tooltip and semantics label: the item's label, then
+/// its badge's description (`compositeBarActions.ts` `computeTitle`,
+/// §spec:activity-bar-badges).
+class _ActivityBarItemTitle extends StatelessWidget {
+  final ActivityBarItem item;
+  final Widget child;
+
+  const _ActivityBarItemTitle({required this.item, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final title = workbenchBadgeTitle(item.label, item.badge);
+    final tooltip = Tooltip(message: title, preferBelow: false, child: child);
+    if (title == item.label) return tooltip;
+    return Semantics(label: title, child: tooltip);
+  }
+}
+
+/// A badge overlaid at an activity bar item's top-right, at upstream's offsets
+/// for the treatment: `activityaction.css` for the base bar and
+/// `activityBar.css` under Modern UI. Upstream anchors it to the right edge on
+/// either side of the window, so the position does not mirror.
+class _ActivityBarBadge extends StatelessWidget {
+  final WorkbenchBadge? badge;
+  final bool modernUI;
+
+  const _ActivityBarBadge({required this.badge, required this.modernUI});
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      top: modernUI
+          ? WorkbenchLayoutConstants.modernActivityBarBadgeTop
+          : WorkbenchLayoutConstants.activityBarBadgeTop,
+      right: modernUI
+          ? WorkbenchLayoutConstants.modernActivityBarBadgeRight
+          : WorkbenchLayoutConstants.activityBarBadgeRight,
+      child: WorkbenchBadgeView(
+        badge: badge,
+        surface: WorkbenchBadgeSurface.activityBar,
+        modernUI: modernUI,
       ),
     );
   }

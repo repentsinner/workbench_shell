@@ -253,6 +253,71 @@ class WorkbenchLayoutConstants {
   /// (§spec:chrome-typography-canon).
   static const double compositeBarBadgeRadius = 10.0;
 
+  // ==================== COMPOSITE BAR BADGES ====================
+  // §spec:activity-bar-badges. Activity bar values from `activityaction.css`
+  // `.badge .badge-content`, Modern UI overrides from `activityBar.css`, panel
+  // tab values from `paneCompositePart.css` `.badge .badge-content`.
+
+  /// Offset of an activity bar badge from the item's top edge (`top: 24px`).
+  static const double activityBarBadgeTop = 24.0;
+
+  /// Offset of an activity bar badge from the item's right edge
+  /// (`right: 8px`).
+  static const double activityBarBadgeRight = spacingSize80;
+
+  /// Modern UI offset from the item's top edge (`activityBar.css`,
+  /// `top: 18px`).
+  static const double modernActivityBarBadgeTop = 18.0;
+
+  /// Modern UI offset from the item's right edge (`activityBar.css`,
+  /// `right: 3px`).
+  static const double modernActivityBarBadgeRight = 3.0;
+
+  /// Height of every composite bar badge, and the side of an empty (icon or
+  /// progress) badge's circle: `height: 16px` on both surfaces, `width: 16px`
+  /// for `.progress-badge` and Modern UI's `:empty` badge.
+  static const double compositeBarBadgeSize = 16.0;
+
+  /// Minimum width of an activity bar number badge (`min-width: 8px`).
+  static const double activityBarBadgeMinWidth = spacingSize80;
+
+  /// Horizontal padding of an activity bar number badge (`padding: 0 4px`).
+  static const double activityBarBadgePaddingX = spacingSize40;
+
+  /// Corner radius of an activity bar badge (`border-radius: 20px`).
+  static const double activityBarBadgeRadius = 20.0;
+
+  /// Font size of an activity bar number badge (`font-size: 9px`, weight 600).
+  static const double activityBarBadgeFontSize = 9.0;
+
+  /// Glyph size of an activity bar icon badge
+  /// (`.codicon.badge-content { font-size: 13px }`).
+  static const double activityBarBadgeIconSize = 13.0;
+
+  /// Gap between a panel tab label and its badge (`margin-left: 2px`).
+  static const double panelBadgeGap = spacingSize20;
+
+  /// Padding of a panel tab number badge (`padding: 3px 5px`).
+  static const EdgeInsets panelBadgePadding = EdgeInsets.symmetric(
+    horizontal: 5.0,
+    vertical: 3.0,
+  );
+
+  /// Padding of a panel tab icon badge (`.icon-badge .badge-content
+  /// { padding: 3px }`); the glyph fills the rest of the 16px pill.
+  static const double panelIconBadgePadding = 3.0;
+
+  /// Font size of a panel tab badge (`font-size: 10px`, normal weight); an
+  /// icon badge's glyph inherits it.
+  static const double panelBadgeFontSize = 10.0;
+
+  /// Delay before a progress badge appears (`progressService.ts`
+  /// `showOnActivityBar`, `options.delay || 300`).
+  static const Duration badgeProgressDelay = Duration(milliseconds: 300);
+
+  /// Shortest time a progress badge stays once shown (`minTimeVisible = 300`).
+  static const Duration badgeProgressMinVisible = Duration(milliseconds: 300);
+
   /// Editor tab strip row height in the base treatment
   /// (§spec:editor-tab-rendering). VS Code `editorTabsControl.ts`
   /// `EDITOR_TAB_HEIGHT.normal`, the `--editor-group-tab-height` every tab in

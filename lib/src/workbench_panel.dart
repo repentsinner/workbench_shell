@@ -1,30 +1,22 @@
-import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Typed badge payload rendered inline next to a tab label.
+import 'workbench_badge.dart';
+
+/// Count badge rendered inline next to a tab label.
 ///
-/// Replaces the ad-hoc "tab label as `Widget`" escape hatch — hosts
-/// declare a count, and the shell paints the canonical VS Code-style
-/// pill in the panel-active accent colour regardless of which consumer
-/// surfaces the tab.
-///
-/// VS Code does not vary the badge background by severity (a multi-
-/// severity collection such as a task list has no obvious "summary
-/// severity" — highest? most populous? — so painting one colour per
-/// tab would surface an arbitrary choice). The pill simply communicates
-/// "N items" using the tab strip's own accent.
+/// A [WorkbenchNumberBadge] under its earlier name: it renders exactly as
+/// `WorkbenchBadge.number(count)` does (§spec:activity-bar-badges).
+@Deprecated(
+  'Use WorkbenchBadge.number(count) through the workbenchBadge parameter. '
+  'PanelTabBadge will be removed in the next major release.',
+)
 @immutable
-class PanelTabBadge extends Equatable {
-  /// Number rendered inside the pill. Hosts pass zero to omit the
-  /// badge entirely (callers typically build the badge only when the
-  /// underlying collection is non-empty).
-  final int count;
+class PanelTabBadge extends WorkbenchNumberBadge {
+  const PanelTabBadge({required int count}) : super(count);
 
-  const PanelTabBadge({required this.count});
-
-  @override
-  List<Object?> get props => [count];
+  /// Number rendered inside the pill. Zero or less omits the badge.
+  int get count => value;
 }
 
 /// Read-only handle a panel content widget consumes to react to focus
@@ -105,11 +97,18 @@ class WorkbenchPanel {
   /// widget (the shell does not bind tab-focus shortcuts itself).
   final MenuSerializableShortcut? shortcut;
 
-  /// Optional inline badge rendered next to the label in the tab
-  /// strip — typed payload (count), not a widget. The shell paints
-  /// the pill in the panel-active accent colour; consumers do not
-  /// pick the colour.
+  /// Earlier count-only badge. Rendered when [workbenchBadge] is null.
+  @Deprecated(
+    'Use workbenchBadge. This field will be removed in the next major '
+    'release.',
+  )
+  // ignore: deprecated_member_use_from_same_package
   final PanelTabBadge? badge;
+
+  /// Optional badge rendered inline after the label in the tab strip
+  /// (§spec:activity-bar-badges): a count, an icon, or progress. A typed
+  /// payload, not a widget; the shell picks the colours.
+  final WorkbenchBadge? workbenchBadge;
 
   /// Intent dispatched when the View menu entry for this panel is
   /// selected. When null, the menu entry renders disabled — consumers
@@ -123,7 +122,12 @@ class WorkbenchPanel {
     required this.label,
     required this.contentBuilder,
     this.shortcut,
+    @Deprecated(
+      'Use workbenchBadge. This parameter will be removed in the next '
+      'major release.',
+    )
     this.badge,
+    this.workbenchBadge,
     this.focusIntent,
   });
 

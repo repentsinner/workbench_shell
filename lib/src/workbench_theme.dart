@@ -474,6 +474,40 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
   final Color badgeBackground;
   final Color badgeForeground;
 
+  /// Fill of a `WorkbenchBadge` on an activity bar item. VS Code
+  /// `activityBarBadge.background`, registered as `#007ACC` in dark and light
+  /// themes (`theme.ts`). Defaults to [badgeBackground] when a hand-built
+  /// theme omits it.
+  final Color activityBarBadgeBackground;
+
+  /// Text and glyph colour of an activity bar badge. VS Code
+  /// `activityBarBadge.foreground`, registered as white.
+  final Color activityBarBadgeForeground;
+
+  /// Fill of a `WorkbenchBadge` on a panel tab. VS Code
+  /// `panelTitleBadge.background`, registered as `activityBarBadge.background`.
+  final Color panelTitleBadgeBackground;
+
+  /// Text and glyph colour of a panel tab badge. VS Code
+  /// `panelTitleBadge.foreground`, registered as `activityBarBadge.foreground`.
+  final Color panelTitleBadgeForeground;
+
+  /// Fill of a warning-severity icon badge, on either surface. VS Code
+  /// `activityWarningBadge.background` (`miscColors.ts`, `#B27C00`).
+  final Color activityWarningBadgeBackground;
+
+  /// Glyph colour of a warning-severity icon badge. VS Code
+  /// `activityWarningBadge.foreground` (white).
+  final Color activityWarningBadgeForeground;
+
+  /// Fill of an error-severity icon badge, on either surface. VS Code
+  /// `activityErrorBadge.background` (`#F14C4C` dark, `#E51400` light).
+  final Color activityErrorBadgeBackground;
+
+  /// Glyph colour of an error-severity icon badge. VS Code
+  /// `activityErrorBadge.foreground` (`black.lighten(0.2)` dark, white light).
+  final Color activityErrorBadgeForeground;
+
   // ---- Content primitive tokens (legacy slots retained for
   // back-compat with widgets that read them; see §spec:chrome-typography-canon table for the
   // canonical replacements). ----
@@ -802,9 +836,37 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? connectedTabStripBackground,
     Color? modernPanelBorder,
     Color? activityBarActiveBorder,
+    Color? activityBarBadgeBackground,
+    Color? activityBarBadgeForeground,
+    Color? panelTitleBadgeBackground,
+    Color? panelTitleBadgeForeground,
+    Color? activityWarningBadgeBackground,
+    Color? activityWarningBadgeForeground,
+    Color? activityErrorBadgeBackground,
+    Color? activityErrorBadgeForeground,
     this._connectedEditorTabHoverBackground,
   }) : activityBarActiveBorder =
            activityBarActiveBorder ?? activityBarForeground,
+       activityBarBadgeBackground =
+           activityBarBadgeBackground ?? badgeBackground,
+       activityBarBadgeForeground =
+           activityBarBadgeForeground ?? badgeForeground,
+       panelTitleBadgeBackground =
+           panelTitleBadgeBackground ??
+           activityBarBadgeBackground ??
+           badgeBackground,
+       panelTitleBadgeForeground =
+           panelTitleBadgeForeground ??
+           activityBarBadgeForeground ??
+           badgeForeground,
+       activityWarningBadgeBackground =
+           activityWarningBadgeBackground ?? _warningBadgeBackground,
+       activityWarningBadgeForeground =
+           activityWarningBadgeForeground ?? _warningBadgeForeground,
+       activityErrorBadgeBackground =
+           activityErrorBadgeBackground ?? _darkErrorBadgeBackground,
+       activityErrorBadgeForeground =
+           activityErrorBadgeForeground ?? _darkErrorBadgeForeground,
        tabDivider = tabDivider ?? tabBorder,
        connectedTabStripBackground =
            connectedTabStripBackground ?? editorGroupHeaderTabsBackground,
@@ -830,6 +892,17 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
   /// [WorkbenchTheme] manually can
   /// reuse it without re-deriving the formula.
   static double hctToneFor(Color color) => Hct.fromInt(color.toARGB32()).tone;
+
+  // Registry defaults of the severity badge colours (`miscColors.ts`).
+  static const Color _warningBadgeBackground = Color(0xFFB27C00);
+  static const Color _warningBadgeForeground = Color(0xFFFFFFFF);
+  static const Color _darkErrorBadgeBackground = Color(0xFFF14C4C);
+  static const Color _lightErrorBadgeBackground = Color(0xFFE51400);
+  // `Color.black.lighten(0.2)`: HSL lightness 0 raised by 20%.
+  static const Color _darkErrorBadgeForeground = Color(0xFF333333);
+  static const Color _lightErrorBadgeForeground = Color(0xFFFFFFFF);
+  static const Color _activityBarBadgeDefaultBackground = Color(0xFF007ACC);
+  static const Color _activityBarBadgeDefaultForeground = Color(0xFFFFFFFF);
 
   /// Share of `foreground` `connectedEditorTabs.css` mixes into the strip for
   /// a hovered inactive tab: `color-mix(in srgb, foreground 6%, strip)`.
@@ -1452,6 +1525,48 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
         'badge.foreground',
         map.resolve('activityBarBadge.foreground', const Color(0xFFFFFFFF)),
       ),
+      // Composite bar badges (§spec:activity-bar-badges). `theme.ts`
+      // registers `activityBarBadge.*` with its own defaults and
+      // `panelTitleBadge.*` as `activityBarBadge.*`; `miscColors.ts`
+      // registers the severity badges.
+      activityBarBadgeBackground: map.resolve(
+        'activityBarBadge.background',
+        _activityBarBadgeDefaultBackground,
+      ),
+      activityBarBadgeForeground: map.resolve(
+        'activityBarBadge.foreground',
+        _activityBarBadgeDefaultForeground,
+      ),
+      panelTitleBadgeBackground: map.resolve(
+        'panelTitleBadge.background',
+        map.resolve(
+          'activityBarBadge.background',
+          _activityBarBadgeDefaultBackground,
+        ),
+      ),
+      panelTitleBadgeForeground: map.resolve(
+        'panelTitleBadge.foreground',
+        map.resolve(
+          'activityBarBadge.foreground',
+          _activityBarBadgeDefaultForeground,
+        ),
+      ),
+      activityWarningBadgeBackground: map.resolve(
+        'activityWarningBadge.background',
+        _warningBadgeBackground,
+      ),
+      activityWarningBadgeForeground: map.resolve(
+        'activityWarningBadge.foreground',
+        _warningBadgeForeground,
+      ),
+      activityErrorBadgeBackground: map.resolve(
+        'activityErrorBadge.background',
+        dl(_darkErrorBadgeBackground, _lightErrorBadgeBackground),
+      ),
+      activityErrorBadgeForeground: map.resolve(
+        'activityErrorBadge.foreground',
+        dl(_darkErrorBadgeForeground, _lightErrorBadgeForeground),
+      ),
       // Legacy content-primitive tokens (kept for widgets that read
       // them; canonical replacements live in the §spec:chrome-typography-canon block below).
       bodyStyle: t(12, FontWeight.w400),
@@ -1676,6 +1791,14 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? tabBarDividerColor,
     Color? badgeBackground,
     Color? badgeForeground,
+    Color? activityBarBadgeBackground,
+    Color? activityBarBadgeForeground,
+    Color? panelTitleBadgeBackground,
+    Color? panelTitleBadgeForeground,
+    Color? activityWarningBadgeBackground,
+    Color? activityWarningBadgeForeground,
+    Color? activityErrorBadgeBackground,
+    Color? activityErrorBadgeForeground,
     TextStyle? bodyStyle,
     TextStyle? helperStyle,
     Color? borderColor,
@@ -1890,6 +2013,22 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       tabBarDividerColor: tabBarDividerColor ?? this.tabBarDividerColor,
       badgeBackground: badgeBackground ?? this.badgeBackground,
       badgeForeground: badgeForeground ?? this.badgeForeground,
+      activityBarBadgeBackground:
+          activityBarBadgeBackground ?? this.activityBarBadgeBackground,
+      activityBarBadgeForeground:
+          activityBarBadgeForeground ?? this.activityBarBadgeForeground,
+      panelTitleBadgeBackground:
+          panelTitleBadgeBackground ?? this.panelTitleBadgeBackground,
+      panelTitleBadgeForeground:
+          panelTitleBadgeForeground ?? this.panelTitleBadgeForeground,
+      activityWarningBadgeBackground:
+          activityWarningBadgeBackground ?? this.activityWarningBadgeBackground,
+      activityWarningBadgeForeground:
+          activityWarningBadgeForeground ?? this.activityWarningBadgeForeground,
+      activityErrorBadgeBackground:
+          activityErrorBadgeBackground ?? this.activityErrorBadgeBackground,
+      activityErrorBadgeForeground:
+          activityErrorBadgeForeground ?? this.activityErrorBadgeForeground,
       bodyStyle: bodyStyle ?? this.bodyStyle,
       helperStyle: helperStyle ?? this.helperStyle,
       borderColor: borderColor ?? this.borderColor,
@@ -2238,6 +2377,38 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       tabBarDividerColor: c(tabBarDividerColor, other.tabBarDividerColor),
       badgeBackground: c(badgeBackground, other.badgeBackground),
       badgeForeground: c(badgeForeground, other.badgeForeground),
+      activityBarBadgeBackground: c(
+        activityBarBadgeBackground,
+        other.activityBarBadgeBackground,
+      ),
+      activityBarBadgeForeground: c(
+        activityBarBadgeForeground,
+        other.activityBarBadgeForeground,
+      ),
+      panelTitleBadgeBackground: c(
+        panelTitleBadgeBackground,
+        other.panelTitleBadgeBackground,
+      ),
+      panelTitleBadgeForeground: c(
+        panelTitleBadgeForeground,
+        other.panelTitleBadgeForeground,
+      ),
+      activityWarningBadgeBackground: c(
+        activityWarningBadgeBackground,
+        other.activityWarningBadgeBackground,
+      ),
+      activityWarningBadgeForeground: c(
+        activityWarningBadgeForeground,
+        other.activityWarningBadgeForeground,
+      ),
+      activityErrorBadgeBackground: c(
+        activityErrorBadgeBackground,
+        other.activityErrorBadgeBackground,
+      ),
+      activityErrorBadgeForeground: c(
+        activityErrorBadgeForeground,
+        other.activityErrorBadgeForeground,
+      ),
       bodyStyle: ts(bodyStyle, other.bodyStyle),
       helperStyle: ts(helperStyle, other.helperStyle),
       borderColor: cn(borderColor, other.borderColor),
@@ -2476,6 +2647,16 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
           tabBarDividerColor == other.tabBarDividerColor &&
           badgeBackground == other.badgeBackground &&
           badgeForeground == other.badgeForeground &&
+          activityBarBadgeBackground == other.activityBarBadgeBackground &&
+          activityBarBadgeForeground == other.activityBarBadgeForeground &&
+          panelTitleBadgeBackground == other.panelTitleBadgeBackground &&
+          panelTitleBadgeForeground == other.panelTitleBadgeForeground &&
+          activityWarningBadgeBackground ==
+              other.activityWarningBadgeBackground &&
+          activityWarningBadgeForeground ==
+              other.activityWarningBadgeForeground &&
+          activityErrorBadgeBackground == other.activityErrorBadgeBackground &&
+          activityErrorBadgeForeground == other.activityErrorBadgeForeground &&
           bodyStyle == other.bodyStyle &&
           helperStyle == other.helperStyle &&
           borderColor == other.borderColor &&
@@ -2644,6 +2825,14 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     tabBarDividerColor,
     badgeBackground,
     badgeForeground,
+    activityBarBadgeBackground,
+    activityBarBadgeForeground,
+    panelTitleBadgeBackground,
+    panelTitleBadgeForeground,
+    activityWarningBadgeBackground,
+    activityWarningBadgeForeground,
+    activityErrorBadgeBackground,
+    activityErrorBadgeForeground,
     bodyStyle,
     helperStyle,
     borderColor,

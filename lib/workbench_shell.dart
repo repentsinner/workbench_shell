@@ -17,6 +17,8 @@ export 'src/notifications/notification_service.dart';
 export 'src/theming/token_theme.dart';
 export 'src/theming/vscode_color_map.dart';
 export 'src/theming/workbench_chrome_theme.dart';
+export 'src/workbench_badge.dart'
+    hide WorkbenchBadgeSurface, WorkbenchBadgeView, workbenchBadgeTitle;
 export 'src/workbench_content.dart';
 // Only the descriptor is public; the strip is rendered by WorkbenchLayout
 // (§spec:editor-tabs).

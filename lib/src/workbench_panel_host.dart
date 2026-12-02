@@ -247,7 +247,9 @@ class _WorkbenchPanelHostState extends State<WorkbenchPanelHost> {
           WorkbenchPanelTab(
             id: panel.id.toString(),
             label: panel.label,
+            // ignore: deprecated_member_use_from_same_package
             badge: panel.badge,
+            workbenchBadge: panel.workbenchBadge,
             contentBuilder: (ctx) =>
                 panel.contentBuilder(ctx, _lifecycles[panel.id]!),
           ),
