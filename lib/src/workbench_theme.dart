@@ -335,6 +335,24 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
   /// argument.
   final Color toolbarHoverBackground;
 
+  // ---- Hover (§spec:hovers) ----
+
+  /// Fill of the hover shell chrome shows on its items. VS Code
+  /// `editorHoverWidget.background`, registered as `editorWidget.background`.
+  /// Optional on the constructor, falling back to [menuBackground], so a
+  /// hand-built theme needs no new argument.
+  final Color editorHoverBackground;
+
+  /// Hover text colour. VS Code `editorHoverWidget.foreground`, registered as
+  /// `editorWidget.foreground` and then `foreground`. Optional on the
+  /// constructor, falling back to [foreground].
+  final Color editorHoverForeground;
+
+  /// The hover's 1px outline. VS Code `editorHoverWidget.border`, registered
+  /// as `editorWidget.border`: `editorWidget.foreground` at 20%. Optional on
+  /// the constructor, falling back to [surfaceBorder].
+  final Color editorHoverBorder;
+
   // ---- Semantic status ----
   final Color errorForeground;
   final Color warningForeground;
@@ -790,6 +808,9 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? statusBarItemHoverBackground,
     Color? textLinkActiveForeground,
     Color? inputOptionHoverBackground,
+    Color? editorHoverBackground,
+    Color? editorHoverForeground,
+    Color? editorHoverBorder,
     Color? tabDivider,
     Color? connectedTabStripBackground,
     Color? modernPanelBorder,
@@ -806,6 +827,9 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
            toolbarHoverBackground ??
            listHoverBackground,
        textLinkActiveForeground = textLinkActiveForeground ?? accentForeground,
+       editorHoverBackground = editorHoverBackground ?? menuBackground,
+       editorHoverForeground = editorHoverForeground ?? foreground,
+       editorHoverBorder = editorHoverBorder ?? surfaceBorder,
        inputOptionHoverBackground =
            inputOptionHoverBackground ??
            toolbarHoverBackground ??
@@ -958,6 +982,14 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       'tab.activeForeground',
       dl(const Color(0xFFFFFFFF), const Color(0xFF333333)),
     );
+    // editorColors.ts: editorWidget.background #252526 dark / #F3F3F3 light,
+    // and editorWidget.foreground chains to `foreground`. Shared so the hover
+    // border derives from the same foreground the hover text takes.
+    final editorWidgetBg = map.resolve(
+      'editorWidget.background',
+      dl(const Color(0xFF252526), const Color(0xFFF3F3F3)),
+    );
+    final editorWidgetFg = map.resolve('editorWidget.foreground', fg);
     final listActiveSelectionBg = map.resolve(
       'list.activeSelectionBackground',
       dl(const Color(0xFF04395E), const Color(0xFF0060C0)),
@@ -1322,6 +1354,23 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
         'toolbar.hoverBackground',
         dl(const Color(0x505A5D5E), const Color(0x50B8B8B8)),
       ),
+      // Hover (§spec:hovers), from editorColors.ts: each editorHoverWidget
+      // key chains to its editorWidget counterpart.
+      editorHoverBackground: map.resolve(
+        'editorHoverWidget.background',
+        editorWidgetBg,
+      ),
+      editorHoverForeground: map.resolve(
+        'editorHoverWidget.foreground',
+        editorWidgetFg,
+      ),
+      editorHoverBorder: map.resolve(
+        'editorHoverWidget.border',
+        map.resolve(
+          'editorWidget.border',
+          editorWidgetFg.withValues(alpha: editorWidgetFg.a * 0.2),
+        ),
+      ),
       // Semantic status
       errorForeground: errorFg,
       warningForeground: warningFg,
@@ -1611,6 +1660,9 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? textLinkActiveForeground,
     Color? iconForeground,
     Color? toolbarHoverBackground,
+    Color? editorHoverBackground,
+    Color? editorHoverForeground,
+    Color? editorHoverBorder,
     Color? errorForeground,
     Color? warningForeground,
     Color? successForeground,
@@ -1810,6 +1862,11 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       iconForeground: iconForeground ?? this.iconForeground,
       toolbarHoverBackground:
           toolbarHoverBackground ?? this.toolbarHoverBackground,
+      editorHoverBackground:
+          editorHoverBackground ?? this.editorHoverBackground,
+      editorHoverForeground:
+          editorHoverForeground ?? this.editorHoverForeground,
+      editorHoverBorder: editorHoverBorder ?? this.editorHoverBorder,
       errorForeground: errorForeground ?? this.errorForeground,
       warningForeground: warningForeground ?? this.warningForeground,
       successForeground: successForeground ?? this.successForeground,
@@ -2127,6 +2184,15 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
         toolbarHoverBackground,
         other.toolbarHoverBackground,
       ),
+      editorHoverBackground: c(
+        editorHoverBackground,
+        other.editorHoverBackground,
+      ),
+      editorHoverForeground: c(
+        editorHoverForeground,
+        other.editorHoverForeground,
+      ),
+      editorHoverBorder: c(editorHoverBorder, other.editorHoverBorder),
       errorForeground: c(errorForeground, other.errorForeground),
       warningForeground: c(warningForeground, other.warningForeground),
       successForeground: c(successForeground, other.successForeground),
@@ -2402,6 +2468,9 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
           textLinkActiveForeground == other.textLinkActiveForeground &&
           iconForeground == other.iconForeground &&
           toolbarHoverBackground == other.toolbarHoverBackground &&
+          editorHoverBackground == other.editorHoverBackground &&
+          editorHoverForeground == other.editorHoverForeground &&
+          editorHoverBorder == other.editorHoverBorder &&
           errorForeground == other.errorForeground &&
           warningForeground == other.warningForeground &&
           successForeground == other.successForeground &&
@@ -2571,6 +2640,9 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     textLinkActiveForeground,
     iconForeground,
     toolbarHoverBackground,
+    editorHoverBackground,
+    editorHoverForeground,
+    editorHoverBorder,
     errorForeground,
     warningForeground,
     successForeground,

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'codicons.dart';
 import 'layout_constants.dart';
+import 'workbench_hover.dart';
 import 'workbench_surface_treatment.dart';
 import 'workbench_theme.dart';
 
@@ -139,7 +140,7 @@ class WorkbenchStatusBarAction extends StatelessWidget {
     );
     final tappable = _StatusBarInk(onTap: onTap, child: child);
     if (tooltip != null) {
-      return Tooltip(message: tooltip!, child: tappable);
+      return WorkbenchHover(message: tooltip!, child: tappable);
     }
     return tappable;
   }
@@ -200,7 +201,7 @@ class WorkbenchStatusBarProblemsItem extends StatelessWidget {
       ),
     );
     final infoSuffix = infoCount > 0 ? ', $infoCount info' : '';
-    return Tooltip(
+    return WorkbenchHover(
       message:
           tooltip ?? '$errorCount errors, $warningCount warnings$infoSuffix',
       child: _StatusBarInk(onTap: onTap, child: child),
