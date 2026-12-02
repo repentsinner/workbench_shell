@@ -1314,7 +1314,7 @@ debounce of its own.
 ### WorkbenchTabbedPanel and WorkbenchPanelTab §spec:tabbed-panel
 
 `WorkbenchTabbedPanel` and `WorkbenchPanelTab` own the bottom
-panel's `TabController`, scrollable tab strip, close button,
+panel's `TabController`, overflowing tab strip, close button,
 header spacing, and panel background. Hosts pass an ordered list
 of tab descriptors (stable id, natural-case `String` label,
 optional `WorkbenchBadge`, content builder), an `initialTabId`, an
@@ -2163,17 +2163,26 @@ both from one composite bar
 
 ### Overflow §spec:activity-bar-overflow
 
-- When the bar is too short for every shown item, the items that do not
-  fit leave the bar and a "…" item ("Additional Views") takes the last
-  slot.
-- The active item never overflows; when it would, the item before it
-  overflows instead
-  ([`compositeBar.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/compositeBar.ts)).
-- The "…" menu lists the overflowing items in bar order, marks the
-  active one, and appends a number badge's value to its label as
-  " (n)". Choosing an entry activates that container.
-- The panel tab strip overflows the same way, measuring tab widths
-  instead of fixed slots.
+- When the bar's upper zone is too short for every shown item, the
+  items that do not fit leave the bar and a "…" item ("Additional
+  Views") takes the last slot. The lower zone keeps its items. Each item
+  counts one fixed slot: 48px on the base bar (`ACTION_HEIGHT`), and the
+  36px item plus the density's item gap under the Modern UI treatment
+  ([`activitybarPart.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/activitybar/activitybarPart.ts)).
+- The active item never overflows. When it would, it takes the last
+  slot before the "…" item and the item before it overflows instead
+  ([`compositeBar.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/compositeBar.ts)
+  `updateCompositeSwitcher`).
+- The "…" menu is the shell's in-window menu. It lists the overflowing
+  items in bar order, marks the active one with a radio check, and
+  appends a number badge's raw count to its label as " (n)"
+  ([`compositeBarActions.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/compositeBarActions.ts)).
+  Choosing an entry activates that container.
+- The panel tab strip overflows the same way, measuring each tab's
+  natural width instead of fixed slots and reserving 44px for its "…"
+  item
+  ([`panelPart.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/panel/panelPart.ts)
+  `overflowActionSize`). An overflowing tab keeps its content alive.
 
 ### Order and visibility §spec:activity-bar-order
 
@@ -3933,6 +3942,7 @@ and makes a stale row visible on inspection.
 | `panelDefaultHeightRatio` | 1/3 | [`layout.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/layout.ts) — `PANEL_SIZE.defaultValue = … mainContainerDimension.height / 3` for a bottom panel | 1.148.0 |
 | `editorMinHeight` | 70 | [`editor.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/editor.ts) — `DEFAULT_EDITOR_MIN_DIMENSIONS = new Dimension(220, 70)` | 1.148.0 |
 | Composite bar badge geometry (`activityBarBadgeTop`, `activityBarBadgeRight`, `modernActivityBarBadgeTop`, `modernActivityBarBadgeRight`, `compositeBarBadgeSize`, `activityBarBadgeMinWidth`, `activityBarBadgePaddingX`, `activityBarBadgeRadius`, `activityBarBadgeFontSize`, `activityBarBadgeIconSize`, `panelBadgeGap`, `panelBadgePadding`, `panelIconBadgePadding`, `panelBadgeFontSize`) | 24 / 8 / 18 / 3 / 16 / 8 / 4 / 20 / 9 / 13 / 2 / 3×5 / 3 / 10 | [`activityaction.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/activitybar/media/activityaction.css) `.badge .badge-content`, [`activityBar.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/activityBar.css) `.badge .badge-content`, [`paneCompositePart.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/media/paneCompositePart.css) `.badge .badge-content` | 1.148.0 |
+| `activityBarActionHeight`, `panelOverflowActionWidth` | 48 / 44 | [`activitybarPart.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/activitybar/activitybarPart.ts) `ACTION_HEIGHT = 48`; [`panelPart.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/panel/panelPart.ts) `overflowActionSize: 44` | 1.148.0 |
 | `badgeProgressDelay`, `badgeProgressMinVisible` | 300 ms / 300 ms | [`progressService.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/services/progress/browser/progressService.ts) `showOnActivityBar` — `options.delay \|\| 300`, `minTimeVisible = 300` | 1.148.0 |
 | `notificationCardWidth` | 450 | [`notificationsToasts.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/notifications/notificationsToasts.ts) — `private static readonly MAX_WIDTH = 450` | 1.138.0 |
 | `iconNotificationSeverity` | 18 | [`notificationsList.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/media/notificationsList.css) — `.notification-list-item-icon { font-size: 18px }`, the one codicon the workbench draws above the 16px default | 1.148.0 |

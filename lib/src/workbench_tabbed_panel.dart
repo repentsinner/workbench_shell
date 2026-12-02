@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import 'codicons.dart';
+import 'composite_bar_overflow.dart';
 import 'connected_tab_indicator.dart';
 import 'layout_constants.dart';
 import 'theming/hover_style.dart';
@@ -8,6 +10,7 @@ import 'workbench_badge.dart';
 import 'workbench_panel.dart';
 import 'workbench_surface_treatment.dart';
 import 'workbench_theme.dart';
+import 'workbench_view_menu.dart';
 
 /// Descriptor for one tab in a [WorkbenchTabbedPanel].
 ///
@@ -71,7 +74,8 @@ class WorkbenchPanelTab {
 ///
 /// Owns the [TabController] and renders:
 ///
-/// 1. A scrollable [TabBar] of the tab labels (with optional inline badges).
+/// 1. A [TabBar] of the tab labels (with optional inline badges), moving the
+///    tabs that do not fit into a "…" Additional Views menu.
 /// 2. A trailing close button that fires [onTogglePanel].
 /// 3. A [TabBarView] hosting each descriptor's content.
 ///
@@ -153,6 +157,62 @@ class _WorkbenchTabbedPanelState extends State<WorkbenchTabbedPanel>
   // ignore: avoid-late-keyword
   late TabController _tabController;
 
+  /// Keys on the offstage copies of each tab that measure its natural width
+  /// for the overflow computation (§spec:activity-bar-overflow).
+  List<GlobalKey> _measureKeys = const [];
+
+  /// Natural width of each tab, from the last measurement.
+  List<double>? _tabWidths;
+
+  /// Width the strip gives its tabs and the "…" item, from the last layout.
+  double _available = double.infinity;
+
+  /// Indices of the tabs the strip shows; the rest overflow. Null shows all.
+  Set<int>? _visible;
+
+  void _syncMeasureKeys() {
+    if (_measureKeys.length == widget.tabs.length) return;
+    _measureKeys = [for (final _ in widget.tabs) GlobalKey()];
+    _tabWidths = null;
+    _visible = null;
+  }
+
+  /// Reads the measured tab widths after layout and recomputes which tabs fit,
+  /// as `compositeBar.ts` does for the panel by measuring each item
+  /// (`recomputeSizes`). A change rebuilds the strip once; an unchanged result
+  /// rebuilds nothing.
+  void _reconcileOverflow() {
+    if (!mounted) return;
+    final widths = <double>[];
+    for (final key in _measureKeys) {
+      final box = key.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      widths.add(box.size.width);
+    }
+    final indices = [for (var i = 0; i < widths.length; i++) i];
+    final shown = compositeBarVisibleItems<int>(
+      items: indices,
+      active: _tabController.index,
+      sizeOf: (i) => widths[i],
+      limit: _available,
+      overflowActionSize: WorkbenchLayoutConstants.panelOverflowActionWidth,
+    ).toSet();
+    final visible = shown.length == widths.length ? null : shown;
+    final sameVisible =
+        (visible == null && _visible == null) ||
+        (visible != null &&
+            _visible != null &&
+            visible.length == _visible!.length &&
+            visible.containsAll(_visible!));
+    final sameWidths =
+        _tabWidths != null && listEquals(_tabWidths, widths);
+    if (sameVisible && sameWidths) return;
+    setState(() {
+      _visible = visible;
+      _tabWidths = widths;
+    });
+  }
+
   /// Controller index that should be active for the current tab list.
   ///
   /// Honors [WorkbenchTabbedPanel.initialTabId] — which the host
@@ -232,6 +292,11 @@ class _WorkbenchTabbedPanelState extends State<WorkbenchTabbedPanel>
 
   void _onTabChanged() {
     widget.onActiveTabChanged?.call(widget.tabs[_tabController.index].id);
+    // The active tab never overflows, so a new active tab may change the set.
+    if (_visible != null && !_visible!.contains(_tabController.index)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reconcileOverflow());
+      setState(() {});
+    }
   }
 
   void _focusById(String id) {
@@ -264,6 +329,20 @@ class _WorkbenchTabbedPanelState extends State<WorkbenchTabbedPanel>
     );
     final stripInset = WorkbenchSurfaceTreatment.panelTitleInsetFor(modernUI);
     final stripHeight = WorkbenchSurfaceTreatment.partTitleHeightFor(modernUI);
+    _syncMeasureKeys();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reconcileOverflow());
+    final visible = _visible;
+    bool isShown(int i) => visible == null || visible.contains(i);
+    int previousShown(int i) {
+      for (var j = i - 1; j >= 0; j--) {
+        if (isShown(j)) return j;
+      }
+      return -1;
+    }
+
+    final tabPadding = modernUI
+        ? WorkbenchLayoutConstants.connectedPaneTabPadding
+        : WorkbenchLayoutConstants.panelTabPadding;
     final Widget tabBar = TabBar(
       controller: _tabController,
       isScrollable: true,
@@ -306,34 +385,38 @@ class _WorkbenchTabbedPanelState extends State<WorkbenchTabbedPanel>
             ),
       tabs: [
         for (var i = 0; i < widget.tabs.length; i++)
+          // An overflowing tab keeps its slot in the controller and the view,
+          // but takes no width on the strip.
           Tab(
-            child: _HoverableTabLabel(
-              controller: _tabController,
-              tabIndex: i,
-              activeColor: modernUI
-                  ? theme.panelTabActiveForeground
-                  : theme.tabBarLabelColor,
-              inactiveColor: theme.tabBarUnselectedLabelColor,
-              // Hover tints inactive labels toward the active-tab text colour
-              // (the panelTitle.activeForeground accent), not the selection
-              // underline. The selection underline is a "this is the active
-              // tab" signal, while hover is "if you click this tab will become
-              // active" — visually closer to the active text colour.
-              inactiveHoverColor: modernUI
-                  ? theme.panelTabHoverForeground
-                  : theme.tabBarLabelColor,
-              inactiveHoverBackground: modernUI
-                  ? theme.panelTabHoverBackground
-                  : null,
-              hoverInset: modernUI
-                  ? _indicatorPadding(stripHeight)
-                  : EdgeInsets.zero,
-              horizontalPadding: modernUI
-                  ? WorkbenchLayoutConstants.connectedPaneTabPadding
-                  : WorkbenchLayoutConstants.panelTabPadding,
-              dividerColor: modernUI ? theme.tabDivider : null,
-              child: _buildTabLabel(context, widget.tabs[i], modernUI),
-            ),
+            child: !isShown(i)
+                ? const SizedBox.shrink()
+                : _HoverableTabLabel(
+                  controller: _tabController,
+                  tabIndex: i,
+                  previousTabIndex: previousShown(i),
+                  activeColor: modernUI
+                      ? theme.panelTabActiveForeground
+                      : theme.tabBarLabelColor,
+                  inactiveColor: theme.tabBarUnselectedLabelColor,
+                  // Hover tints inactive labels toward the active-tab text
+                  // colour (the panelTitle.activeForeground accent), not the
+                  // selection underline. The selection underline is a "this
+                  // is the active tab" signal, while hover is "if you click
+                  // this tab will become active" — visually closer to the
+                  // active text colour.
+                  inactiveHoverColor: modernUI
+                      ? theme.panelTabHoverForeground
+                      : theme.tabBarLabelColor,
+                  inactiveHoverBackground: modernUI
+                      ? theme.panelTabHoverBackground
+                      : null,
+                  hoverInset: modernUI
+                      ? _indicatorPadding(stripHeight)
+                      : EdgeInsets.zero,
+                  horizontalPadding: tabPadding,
+                  dividerColor: modernUI ? theme.tabDivider : null,
+                  child: _buildTabLabel(context, widget.tabs[i], modernUI),
+                  ),
           ),
       ],
     );
@@ -363,10 +446,67 @@ class _WorkbenchTabbedPanelState extends State<WorkbenchTabbedPanel>
     Widget strip = Container(
       height: stripHeight,
       padding: stripInset,
-      child: Row(
+      child: Stack(
         children: [
-          Expanded(child: tabBar),
-          closeButton,
+          // Offstage copies of every tab at its natural width: laid out, never
+          // painted, hit-tested or read by semantics. Their sizes drive the
+          // overflow computation.
+          Offstage(
+            child: OverflowBox(
+              alignment: Alignment.centerLeft,
+              maxWidth: double.infinity,
+              child: DefaultTextStyle(
+                style: tabLabel,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < widget.tabs.length; i++)
+                      Padding(
+                        key: _measureKeys[i],
+                        padding: EdgeInsets.symmetric(horizontal: tabPadding),
+                        child: _buildTabLabel(
+                          context,
+                          widget.tabs[i],
+                          modernUI,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    _available = constraints.maxWidth;
+                    if (visible == null) return tabBar;
+                    // The strip packs its shown tabs and follows them with
+                    // the "…" item, as upstream's action bar does.
+                    final widths = _tabWidths!;
+                    var shownWidth = 0.0;
+                    for (final i in visible) {
+                      shownWidth += widths[i];
+                    }
+                    final room =
+                        constraints.maxWidth -
+                        WorkbenchLayoutConstants.panelOverflowActionWidth;
+                    return Row(
+                      children: [
+                        SizedBox(
+                          width: shownWidth.clamp(0.0, room < 0 ? 0.0 : room),
+                          child: tabBar,
+                        ),
+                        _buildOverflow(context, theme, visible),
+                      ],
+                    );
+                  },
+                ),
+              ),
+              closeButton,
+            ],
+          ),
         ],
       ),
     );
@@ -399,6 +539,61 @@ class _WorkbenchTabbedPanelState extends State<WorkbenchTabbedPanel>
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// The panel strip's "…" Additional Views item and its menu: the
+  /// overflowing tabs in strip order, the active one marked, a number badge's count
+  /// appended as " (n)" (`compositeBarActions.ts`). Upstream reserves
+  /// `overflowActionSize: 44` for it (`panelPart.ts`).
+  Widget _buildOverflow(
+    BuildContext context,
+    WorkbenchTheme theme,
+    Set<int> visible,
+  ) {
+    return SizedBox(
+      width: WorkbenchLayoutConstants.panelOverflowActionWidth,
+      child: Theme(
+        data: workbenchMenuThemeData(context),
+        child: MenuAnchor(
+          menuChildren: [
+            for (var i = 0; i < widget.tabs.length; i++)
+              if (!visible.contains(i))
+                RadioMenuButton<bool>(
+                  value: true,
+                  groupValue: _tabController.index == i,
+                  onChanged: (_) => _focusById(widget.tabs[i].id),
+                  child: Text(
+                    additionalViewsEntryLabel(
+                      widget.tabs[i].label,
+                      widget.tabs[i].effectiveBadge,
+                    ),
+                  ),
+                ),
+          ],
+          builder: (context, controller, _) => IconButton(
+            icon: const Icon(
+              Codicons.more,
+              size: WorkbenchLayoutConstants.iconMd,
+            ),
+            color: theme.descriptionForeground,
+            style: toolbarHoverStyle(
+              theme,
+              foreground: theme.descriptionForeground,
+            ),
+            tooltip: additionalViewsLabel,
+            padding: const EdgeInsets.all(
+              WorkbenchLayoutConstants.spacingSize40,
+            ),
+            constraints: const BoxConstraints(
+              minWidth: WorkbenchLayoutConstants.iconXl,
+              minHeight: WorkbenchLayoutConstants.iconXl,
+            ),
+            onPressed: () =>
+                controller.isOpen ? controller.close() : controller.open(),
+          ),
+        ),
       ),
     );
   }
@@ -483,6 +678,10 @@ class _KeepAliveTabContentState extends State<_KeepAliveTabContent>
 class _HoverableTabLabel extends StatefulWidget {
   final TabController controller;
   final int tabIndex;
+
+  /// Index of the nearest tab before this one that the strip shows, or -1.
+  /// Overflowing tabs take no width, so the divider tracks this neighbour.
+  final int previousTabIndex;
   final Color activeColor;
   final Color inactiveColor;
   final Color inactiveHoverColor;
@@ -511,6 +710,7 @@ class _HoverableTabLabel extends StatefulWidget {
   const _HoverableTabLabel({
     required this.controller,
     required this.tabIndex,
+    required this.previousTabIndex,
     required this.activeColor,
     required this.inactiveColor,
     required this.inactiveHoverColor,
@@ -579,9 +779,9 @@ class _HoverableTabLabelState extends State<_HoverableTabLabel> {
     final divider = widget.dividerColor;
     final showDivider =
         divider != null &&
-        widget.tabIndex > 0 &&
+        widget.previousTabIndex >= 0 &&
         active != widget.tabIndex &&
-        active != widget.tabIndex - 1;
+        active != widget.previousTabIndex;
     return MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),

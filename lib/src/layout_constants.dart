@@ -311,6 +311,19 @@ class WorkbenchLayoutConstants {
   /// icon badge's glyph inherits it.
   static const double panelBadgeFontSize = 10.0;
 
+  // ==================== COMPOSITE BAR OVERFLOW ====================
+  // §spec:activity-bar-overflow.
+
+  /// Height of one base activity bar item, the slot the overflow computation
+  /// counts. VS Code `activitybarPart.ts` `ACTION_HEIGHT = 48`; the Modern UI
+  /// rail counts [activityBarItemHeight] plus the density's item gap
+  /// (`FLOATING_ACTION_HEIGHT` + `FLOATING_ACTION_GAP`).
+  static const double activityBarActionHeight = 48.0;
+
+  /// Width the panel tab strip reserves for its "…" overflow item. VS Code
+  /// `panelPart.ts` `overflowActionSize: 44`.
+  static const double panelOverflowActionWidth = 44.0;
+
   /// Delay before a progress badge appears (`progressService.ts`
   /// `showOnActivityBar`, `options.delay || 300`).
   static const Duration badgeProgressDelay = Duration(milliseconds: 300);

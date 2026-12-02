@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'activity_bar_item.dart';
 import 'codicons.dart';
+import 'composite_bar_overflow.dart';
 import 'layout_constants.dart';
 import 'theming/hover_style.dart';
 import 'workbench_badge.dart';
@@ -2141,8 +2142,10 @@ class _ActivityBar extends StatelessWidget {
           ),
           child: Column(
             children: [
-              Expanded(child: Column(children: _iconColumn(mainItems))),
-              ..._iconColumn(bottomItems),
+              Expanded(child: _mainZone()),
+              ..._iconColumn([
+                for (final item in bottomItems) _buildIcon(item),
+              ]),
             ],
           ),
         ),
@@ -2151,32 +2154,107 @@ class _ActivityBar extends StatelessWidget {
   }
 
   /// One zone's icons, separated by the treatment's item gap so they read as
-  /// distinct floating targets (`--activity-bar-action-gap`).
-  List<Widget> _iconColumn(List<ActivityBarItem> items) {
+  /// distinct floating targets (`--activity-bar-action-gap`). The base bar
+  /// packs them with no gap.
+  List<Widget> _iconColumn(List<Widget> icons) {
+    if (!modernUI) return icons;
     final widgets = <Widget>[];
-    for (final item in items) {
+    for (final icon in icons) {
       if (widgets.isNotEmpty) {
         widgets.add(SizedBox(height: density.activityBarItemGap));
       }
-      widgets.add(_buildIcon(item));
+      widgets.add(icon);
     }
     return widgets;
   }
 
-  Widget _buildIcon(ActivityBarItem item) {
-    final active = sidebarVisible && activeViewContainerId == item.id;
-    void onTap() => onViewContainerSelected(item.id);
+  /// The upper zone, holding as many items as its height allows and moving
+  /// the rest into the "…" Additional Views item (§spec:activity-bar-overflow).
+  /// Each item counts its height plus the gap after it, and the zone counts
+  /// one extra gap because the first item has none before it
+  /// (`activitybarPart.ts` `compositeSize` and `layout`).
+  Widget _mainZone() {
+    final gap = modernUI ? density.activityBarItemGap : 0.0;
+    final itemSize = modernUI
+        ? WorkbenchLayoutConstants.activityBarItemHeight + gap
+        : WorkbenchLayoutConstants.activityBarActionHeight;
+    final active = sidebarVisible ? activeViewContainerId : null;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final visible = compositeBarVisibleItems<ActivityBarItem>(
+          items: mainItems,
+          active: mainItems.where((i) => i.id == active).firstOrNull,
+          sizeOf: (_) => itemSize,
+          limit: constraints.maxHeight + gap,
+          overflowActionSize: itemSize,
+        );
+        final overflowing = [
+          for (final item in mainItems)
+            if (!visible.contains(item)) item,
+        ];
+        return Column(
+          children: _iconColumn([
+            for (final item in visible) _buildIcon(item),
+            if (overflowing.isNotEmpty) _buildOverflow(context, overflowing),
+          ]),
+        );
+      },
+    );
+  }
+
+  /// The "…" Additional Views item and its menu: the overflowing items in bar
+  /// order, the active one marked with a radio check, and a number badge's
+  /// count appended as " (n)" (`compositeBarActions.ts`
+  /// `CompositeOverflowActivityActionViewItem`). The menu is the shell's
+  /// in-window Material popup, themed like the View menu.
+  Widget _buildOverflow(BuildContext context, List<ActivityBarItem> items) {
+    return Theme(
+      data: workbenchMenuThemeData(context),
+      child: MenuAnchor(
+        menuChildren: [
+          for (final item in items)
+            RadioMenuButton<bool>(
+              value: true,
+              groupValue: sidebarVisible && item.id == activeViewContainerId,
+              onChanged: (_) => onViewContainerSelected(item.id),
+              child: Text(additionalViewsEntryLabel(item.label, item.badge)),
+            ),
+        ],
+        builder: (context, controller, _) => _buildIcon(
+          _additionalViewsItem,
+          active: false,
+          onTap: () =>
+              controller.isOpen ? controller.close() : controller.open(),
+        ),
+      ),
+    );
+  }
+
+  static const _additionalViewsItem = ActivityBarItem(
+    id: 'workbench.additionalViews',
+    label: additionalViewsLabel,
+    icon: Codicons.more,
+  );
+
+  Widget _buildIcon(
+    ActivityBarItem item, {
+    bool? active,
+    VoidCallback? onTap,
+  }) {
+    final isActive =
+        active ?? (sidebarVisible && activeViewContainerId == item.id);
+    final tap = onTap ?? () => onViewContainerSelected(item.id);
     return modernUI
         ? _ActivityBarIcon(
             item: item,
-            active: active,
-            onTap: onTap,
+            active: isActive,
+            onTap: tap,
             theme: theme,
           )
         : _BaseActivityBarIcon(
             item: item,
-            active: active,
-            onTap: onTap,
+            active: isActive,
+            onTap: tap,
             position: position,
             theme: theme,
           );
@@ -2206,11 +2284,7 @@ class _ActivityBar extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Expanded(
-            child: Column(
-              children: [for (final item in mainItems) _buildIcon(item)],
-            ),
-          ),
+          Expanded(child: _mainZone()),
           for (final item in bottomItems) _buildIcon(item),
         ],
       ),
@@ -2258,7 +2332,7 @@ class _BaseActivityBarIcon extends StatelessWidget {
         onTap: onTap,
         child: Container(
           width: WorkbenchLayoutConstants.activityBarWidth,
-          height: WorkbenchLayoutConstants.activityBarWidth,
+          height: WorkbenchLayoutConstants.activityBarActionHeight,
           decoration: BoxDecoration(
             border: Border(
               left: onRight ? BorderSide.none : indicator,
