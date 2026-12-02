@@ -38,10 +38,11 @@ import 'workbench_theme.dart';
 /// host-supplied widgets in the header's rightmost zone (order twisty →
 /// title → [infoTooltip] → actions). The shell only *places and reveals*
 /// them — they are not a typed action control (§spec:form-controls-excluded
-/// keeps that in the host). Actions are hidden until the header is hovered or
-/// focused and only while the pane is expanded; collapsing the pane hides them
-/// entirely. Set [actionsAlwaysVisible] to pin them on regardless of
-/// hover/focus, still only while expanded (VS Code's
+/// keeps that in the host). Actions are hidden until the pointer is over the
+/// pane (header or body) or focus is within it, and only while the pane is
+/// expanded; collapsing the pane hides them entirely. Set
+/// [actionsAlwaysVisible] to pin them on regardless of hover/focus, still only
+/// while expanded (VS Code's
 /// `ViewPaneShowActions.Always`). Activating an action runs the action and
 /// does not toggle the pane (§spec:section-disclosure). The shell places
 /// actions raw and the header row grows to the tallest action — it owns
@@ -51,9 +52,9 @@ class WorkbenchViewPane extends StatefulWidget {
   final Widget child;
   final String? infoTooltip;
 
-  /// Host-supplied header widgets, rendered right-aligned and revealed on
-  /// hover/focus while expanded. Empty by default — the header then renders
-  /// exactly as title + optional [infoTooltip].
+  /// Host-supplied header widgets, rendered right-aligned and revealed while
+  /// the pane is hovered or holds focus, and expanded. Empty by default — the
+  /// header then renders exactly as title + optional [infoTooltip].
   final List<Widget> actions;
 
   /// Pin [actions] on regardless of hover or focus, while expanded.
@@ -188,11 +189,17 @@ class _WorkbenchViewPaneState extends State<WorkbenchViewPane> {
       widget.headerFocusNode ??
       FocusNode(debugLabel: 'WorkbenchViewPane header');
 
-  // Hover and focus are tracked independently. Either reveals the header
-  // actions while the pane is expanded (§spec:section-header-actions); hover
-  // additionally tints the header surface (§spec:modern-ui-surfaces).
+  // Header hover and header focus are tracked independently. Hover tints the
+  // header surface (§spec:modern-ui-surfaces); focus drives the base ring.
   bool _hovered = false;
   bool _focused = false;
+
+  // Pointer over, and focus within, the whole pane — header and body. These
+  // reveal the header actions (§spec:section-header-actions): upstream's
+  // `paneview.css` gates them on `.pane:hover` and `.pane:focus-within`, not on
+  // the header alone. The header tint stays on [_hovered].
+  bool _paneHovered = false;
+  bool _focusWithin = false;
 
   // Whether a pointer tap delivered the focus the header holds. Flutter ships
   // no `:focus-visible` and `FocusManager.highlightMode` is not it — a click
@@ -267,13 +274,14 @@ class _WorkbenchViewPaneState extends State<WorkbenchViewPane> {
   /// otherwise the internal state.
   bool get _isExpanded => widget.expanded ?? _expanded;
 
-  /// Actions show only while expanded, and then on hover, on focus, or when
-  /// pinned always-visible. Collapsing hides them entirely — VS Code gates
-  /// reveal and hide-on-collapse with one compound rule.
+  /// Actions show only while expanded, and then while the pointer is over the
+  /// pane, while focus is within it, or when pinned always-visible. Collapsing
+  /// hides them entirely — VS Code gates reveal and hide-on-collapse with one
+  /// compound rule (`.pane:hover > .pane-header.expanded > .actions`).
   bool get _actionsVisible =>
       widget.actions.isNotEmpty &&
       _isExpanded &&
-      (widget.actionsAlwaysVisible || _hovered || _focused);
+      (widget.actionsAlwaysVisible || _paneHovered || _focusWithin);
 
   /// Toggle the pane. A toggle always flips the value, so it routes through
   /// [_setExpanded] (whose no-op-on-equal guard never trips for a flip).
@@ -472,22 +480,25 @@ class _WorkbenchViewPaneState extends State<WorkbenchViewPane> {
           : EdgeInsets.zero,
       child: Row(
         children: [
-          // The twisty space is always reserved so titles align whether or not
-          // the pane is collapsible — VS Code always renders the twisty
-          // container (viewPane.ts renderHeader). A non-collapsible pane shows
-          // no chevron but keeps the indent; the title never re-justifies.
-          if (widget.collapsible)
+          // A non-collapsible header drops the twisty and indents its title
+          // instead: `paneviewlet.css` hides `.not-collapsible
+          // .twisty-container` and gives the title an 8px leading margin.
+          if (widget.collapsible) ...[
             Icon(
               _isExpanded
                   ? Codicons.chevronDown
                   : Codicons.chevronRight,
               size: WorkbenchLayoutConstants.iconMd,
               color: theme.descriptionForeground,
-            )
-          else
-            const SizedBox(width: WorkbenchLayoutConstants.iconMd),
-          const SizedBox(width: WorkbenchLayoutConstants.spacingSize40),
+            ),
+            const SizedBox(width: WorkbenchLayoutConstants.spacingSize40),
+          ] else
+            const SizedBox(
+              width: WorkbenchLayoutConstants.viewPaneNonCollapsibleTitleIndent,
+            ),
           Expanded(
+            // One line, truncated: `paneviewlet.css` sets the title
+            // `white-space: nowrap; text-overflow: ellipsis`.
             child: Text(
               // The header renders the string the host supplied: the
               // treatment's `capitalize` is a no-op on an already-cased
@@ -495,6 +506,9 @@ class _WorkbenchViewPaneState extends State<WorkbenchViewPane> {
               // (§spec:chrome-typography-canon).
               WorkbenchSurfaceTreatment.titleCasing(context, widget.title),
               style: WorkbenchSurfaceTreatment.paneHeaderStyle(context, theme),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
           if (widget.infoTooltip != null) ...[
@@ -610,7 +624,7 @@ class _WorkbenchViewPaneState extends State<WorkbenchViewPane> {
     }
 
     final showBody = !widget.collapsible || _isExpanded;
-    return Column(
+    final Widget pane = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       // Bounded panes are forced to a fixed height by the splitview container;
       // a min-size column would leave the body unconstrained, so it stretches
@@ -634,6 +648,32 @@ class _WorkbenchViewPaneState extends State<WorkbenchViewPane> {
           else
             widget.child,
       ],
+    );
+
+    // The whole pane is the reveal target for the header actions
+    // (§spec:section-header-actions): `.pane:hover` and `.pane:focus-within`.
+    // The region is translucent so the body's own hit targets and hover
+    // regions are unaffected, and the focus node is a passive observer — it
+    // takes no focus and no traversal stop of its own (§spec:view-pane-focus).
+    return MouseRegion(
+      opaque: false,
+      hitTestBehavior: HitTestBehavior.translucent,
+      onEnter: (_) {
+        if (!_paneHovered) setState(() => _paneHovered = true);
+      },
+      onExit: (_) {
+        if (_paneHovered) setState(() => _paneHovered = false);
+      },
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        includeSemantics: false,
+        onFocusChange: (focused) {
+          if (focused == _focusWithin) return;
+          setState(() => _focusWithin = focused);
+        },
+        child: pane,
+      ),
     );
   }
 }
