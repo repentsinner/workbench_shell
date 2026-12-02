@@ -333,12 +333,53 @@ void main() {
       'solarized_light',
     ];
 
-    Map<String, dynamic> colorsOf(String name) {
-      final json =
-          jsonDecode(File('assets/themes/$name.json').readAsStringSync())
-              as Map<String, dynamic>;
-      return json['colors'] as Map<String, dynamic>;
-    }
+    // The high-contrast themes set only a handful of colours and take the
+    // rest, `surface.border` included, from the registry's high-contrast
+    // defaults (§spec:high-contrast).
+    const highContrast = {
+      'hc_black': VscodeThemeType.highContrastDark,
+      'hc_light': VscodeThemeType.highContrastLight,
+    };
+
+    Map<String, dynamic> jsonOf(String name) =>
+        jsonDecode(File('assets/themes/$name.json').readAsStringSync())
+            as Map<String, dynamic>;
+
+    Map<String, dynamic> colorsOf(String name) =>
+        jsonOf(name)['colors'] as Map<String, dynamic>;
+
+    test('every bundled theme is in the controller list', () {
+      final filenames = WorkbenchThemeController.defaultAvailableThemes
+          .map((e) => e.filename);
+      expect(
+        filenames,
+        unorderedEquals([
+          for (final name in [...bundled, ...highContrast.keys]) '$name.json',
+        ]),
+      );
+    });
+
+    test('the high-contrast themes load as their own theme types', () {
+      // package.json gives the type as uiTheme; the snapshot carries it as
+      // `type` because the loader reads the theme file alone.
+      const loader = VscodeColorThemeLoader();
+      for (final MapEntry(key: name, value: type) in highContrast.entries) {
+        final map = loader.parseJson(jsonOf(name));
+        expect(map.themeType, type, reason: name);
+        expect(jsonOf(name), isNot(contains('include')), reason: name);
+      }
+    });
+
+    test('Dark High Contrast resolves high-contrast registry defaults', () {
+      const loader = VscodeColorThemeLoader();
+      final theme = WorkbenchTheme.fromVscodeColorMap(
+        loader.parseJson(jsonOf('hc_black')),
+      );
+      expect(theme.editorBackground, const Color(0xFF000000));
+      expect(theme.contrastBorder, const Color(0xFF6FC3DF));
+      expect(theme.contrastActiveBorder, const Color(0xFFF38518));
+      expect(theme.drawsContrastOutlines, isTrue);
+    });
 
     test('every bundled theme carries the Modern UI surface tokens', () {
       // Upstream sets these on every theme the package bundles. A missing one

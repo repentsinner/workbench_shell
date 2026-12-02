@@ -23,6 +23,15 @@ dark_plus.json / light_plus.json
   License: MIT
   URL: https://github.com/microsoft/vscode
 
+hc_black.json / hc_light.json
+  Source: Microsoft VS Code built-in themes ("Dark High Contrast" /
+  "Light High Contrast"). Neither uses `include:`; each snapshot adds
+  the `type` that extensions/theme-defaults/package.json declares as
+  the theme's `uiTheme` (`hc-black` / `hc-light`), because the loader
+  reads the theme file alone.
+  License: MIT
+  URL: https://github.com/microsoft/vscode
+
 monokai.json
   Source: Microsoft VS Code built-in theme (extensions/theme-monokai).
   Derived from the original Monokai color scheme by Wimer Hazenberg.
@@ -68,6 +77,8 @@ Upstream sources:
   light_modern.json     extensions/theme-defaults/themes/light_modern.json
   dark_plus.json        extensions/theme-defaults/themes/dark_plus.json
   light_plus.json       extensions/theme-defaults/themes/light_plus.json
+  hc_black.json         extensions/theme-defaults/themes/hc_black.json
+  hc_light.json         extensions/theme-defaults/themes/hc_light.json
   monokai.json          extensions/theme-monokai/themes/monokai-color-theme.json
   solarized_dark.json   extensions/theme-solarized-dark/themes/solarized-dark-color-theme.json
   solarized_light.json  extensions/theme-solarized-light/themes/solarized-light-color-theme.json

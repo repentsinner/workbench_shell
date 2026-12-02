@@ -3009,7 +3009,9 @@ honours the OS until the user expresses a preference.
 
 - `WorkbenchThemeController` exposes `themeMode`, `preferredLight`,
   `preferredDark`, and a `brightness` getter that returns the effective
-  brightness of the active theme.
+  brightness of the active theme. It also exposes `highContrast`,
+  `autoDetectHighContrast`, `preferredHighContrastDark` and
+  `preferredHighContrastLight` (§spec:high-contrast).
 - In `system` mode, toggling the OS appearance swaps the active theme
   to the matching preferred slot within one frame and emits a
   brightness change.
@@ -3025,19 +3027,22 @@ honours the OS until the user expresses a preference.
 
 **Persistence**
 
-The host owns persistence for `themeMode`, `preferredLight`, and
-`preferredDark` (consistent with §spec:theming's existing position that the host
-persists theme selection). The controller accepts initial values for
-all three on construction.
+The host owns persistence for `themeMode`, `preferredLight`,
+`preferredDark` and the two high-contrast slots (consistent with
+§spec:theming's position that the host persists theme selection). The
+controller accepts initial values for each on construction, along with
+`autoDetectHighContrast` and an optional `highContrast` that replaces
+the dispatcher's reading.
 
 **Tradeoff accepted**
 
-Subscribing to platform brightness ties the controller's lifecycle to
-`WidgetsBinding`. The controller already mounts as a `ChangeNotifier`
+Subscribing to platform brightness and accessibility features ties the
+controller's lifecycle to `WidgetsBinding`. The controller already mounts as a `ChangeNotifier`
 near the widget tree root, so the dependency is satisfied in practice
 for every consumer; tests pass an explicit `PlatformDispatcher` (the
-binding's, with `platformBrightnessTestValue` overrides) so the
-subscription path is exercised deterministically.
+binding's, with `platformBrightnessTestValue` and
+`accessibilityFeaturesTestValue` overrides) so the subscription path is
+exercised deterministically.
 
 ### Chrome Typography Canon §spec:chrome-typography-canon
 
@@ -3742,22 +3747,49 @@ contrast cannot use: tab fills and shadows, frosted glass, and
 translucent sash grips, which draw in opaque `foreground`
 ([`contrib/modernUI`](https://github.com/microsoft/vscode/tree/1.148.0/src/vs/workbench/contrib/modernUI)).
 
-**Bundled themes**: the shell bundles "Dark High Contrast" and "Light
-High Contrast", flattened from VS Code's theme files under the same MIT
-licence as the other bundled themes (§spec:theming).
+**Bundled themes**: the shell bundles "Dark High Contrast"
+(`hc_black.json`) and "Light High Contrast" (`hc_light.json`) under the
+same MIT licence as the other bundled themes (§spec:theming). Neither
+upstream file uses `include`, so each snapshot is the upstream file
+verbatim plus a `type` field. Upstream declares the type only as the
+`uiTheme` in
+[`package.json`](https://github.com/microsoft/vscode/blob/1.148.0/extensions/theme-defaults/package.json),
+and the loader reads the theme file alone. Both appear in
+`WorkbenchThemeController.defaultAvailableThemes`.
 
-**OS signal**: `WorkbenchThemeController` takes a high-contrast flag
+**OS signal**: `WorkbenchThemeController` carries a `highContrast` flag
 alongside platform brightness (§spec:platform-brightness-sync). While
-the theme mode follows the system and the flag is set, the active theme
-is the preferred high-contrast theme of the current brightness, mirroring
-VS Code's `window.autoDetectHighContrast`, which defaults to on
-([`themeConfiguration.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/services/themes/common/themeConfiguration.ts)).
-The controller reads Flutter's `AccessibilityFeatures.highContrast` by
-default. Flutter's Windows and Linux embedders report it; the macOS
-embedder does not, so a macOS host that wants the signal reads
-**Increase contrast** itself and sets the flag. A platform channel is
-the host's to own, because the shell carries no native code
+the theme mode is `system`, `autoDetectHighContrast` is on and the flag
+is set, the active theme is `preferredHighContrastDark` or
+`preferredHighContrastLight` for the OS brightness. Clearing the flag
+returns the active theme to the ordinary preferred slot. The setting
+mirrors VS Code's `window.autoDetectHighContrast`, which defaults to on
+([`themeConfiguration.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/services/themes/common/themeConfiguration.ts)),
+and the two slots mirror `workbench.preferredHighContrastColorTheme` and
+`workbench.preferredHighContrastLightColorTheme`, defaulting to Dark
+High Contrast and Light High Contrast
+([`workbenchThemeService.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/services/themes/common/workbenchThemeService.ts)).
+Picking a theme of the OS brightness while high contrast is in force
+records it in the high-contrast slot, as upstream's `setColorTheme`
+writes the preferred high-contrast setting then.
+
+The controller seeds the flag from Flutter's
+`AccessibilityFeatures.highContrast` and follows
+`PlatformDispatcher.onAccessibilityFeaturesChanged`. Flutter's Windows
+and Linux embedders report the feature; the macOS embedder does not, so
+a macOS host that wants the signal reads **Increase contrast** itself
+and sets `highContrast`. The dispatcher's reading replaces a value the
+host set only when that reading changes, so an unrelated accessibility
+change leaves the host's value in place. A platform channel is the
+host's to own, because the shell carries no native code
 (§spec:capability-boundary).
+
+**Why high contrast follows only the `system` mode**: upstream applies
+detected high contrast even when `window.autoDetectColorScheme` is off.
+The shell's `light` and `dark` modes are explicit overrides of every OS
+appearance signal (§spec:platform-brightness-sync), so they ignore the
+flag too. Picking a theme of the opposite brightness under high
+contrast leaves `system` mode, which is how a user steps out of it.
 
 **Why outlines are keyed on a token, not on the theme type**: upstream
 switches its participants on whether `contrastActiveBorder` resolves,

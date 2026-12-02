@@ -211,7 +211,7 @@ void main() {
     },
   );
 
-  testWidgets('Settings sidebar renders auto-detect and three theme slots', (
+  testWidgets('Settings sidebar renders auto-detect and the theme slots', (
     tester,
   ) async {
     await tester.pumpWidget(const WorkbenchExampleApp());
@@ -225,12 +225,59 @@ void main() {
     // uppercased per canon): "Appearance" and "Color Theme".
     expect(find.text('Appearance'), findsOneWidget);
     expect(find.text('Color Theme'), findsOneWidget);
-    // Auto-detect checkbox row and the three labelled dropdown slots
+    // Auto-detect checkbox row and the labelled dropdown slots
     // render, mirroring VS Code's settings layout.
     expect(find.text('Auto detect color scheme'), findsOneWidget);
     expect(find.text('Color theme'), findsOneWidget);
     expect(find.text('Preferred dark color theme'), findsOneWidget);
     expect(find.text('Preferred light color theme'), findsOneWidget);
+    expect(
+      find.text('Preferred high contrast color theme'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Preferred high contrast light color theme'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the Color theme slot offers Dark High Contrast '
+      '(§spec:high-contrast)', (tester) async {
+    await tester.pumpWidget(const WorkbenchExampleApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Symbols.settings_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Auto detect color scheme'));
+    await tester.pumpAndSettle();
+    final colorThemeSlot = find.descendant(
+      of: find
+          .ancestor(of: find.text('Color theme'), matching: find.byType(Column))
+          .first,
+      matching: find.byType(DropdownMenu<String>),
+    );
+    await tester.tap(colorThemeSlot);
+    await tester.pumpAndSettle();
+    // The open list builds lazily, so bring the last entries into view.
+    final item = find.widgetWithText(MenuItemButton, 'Dark High Contrast');
+    await tester.scrollUntilVisible(
+      item,
+      50,
+      scrollable: find
+          .descendant(
+            of: find.byType(MenuAnchor).hitTestable(),
+            matching: find.byType(Scrollable),
+          )
+          .last,
+    );
+    await tester.tap(item);
+    await tester.pumpAndSettle();
+
+    final chrome = Theme.of(
+      tester.element(colorThemeSlot),
+    ).extension<WorkbenchTheme>()!;
+    expect(chrome.themeType, VscodeThemeType.highContrastDark);
+    expect(chrome.contrastBorder, const Color(0xFF6FC3DF));
   });
 
   testWidgets('Notifications demo posts an info card via the host overlay', (

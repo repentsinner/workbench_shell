@@ -58,6 +58,16 @@ class WorkbenchThemeEntry {
 /// [preferredDark]. In [ThemeMode.light] / [ThemeMode.dark] the
 /// platform signal is ignored and the active theme is the preferred
 /// slot of the named brightness. See SPEC §spec:platform-brightness-sync.
+///
+/// The controller also carries a [highContrast] flag, read from
+/// [AccessibilityFeatures.highContrast] and kept in step through
+/// [PlatformDispatcher.onAccessibilityFeaturesChanged]. While the theme
+/// mode is [ThemeMode.system], [autoDetectHighContrast] is on and the flag
+/// is set, the active theme is [preferredHighContrastDark] or
+/// [preferredHighContrastLight] for the OS brightness, as VS Code's
+/// `window.autoDetectHighContrast` picks it. A host whose embedder reports
+/// no high-contrast signal sets [highContrast] itself. See SPEC
+/// §spec:high-contrast.
 class WorkbenchThemeController extends ChangeNotifier {
   /// Default bundled themes shipped with `workbench_shell`.
   static const List<WorkbenchThemeEntry> defaultAvailableThemes = [
@@ -106,12 +116,34 @@ class WorkbenchThemeController extends ChangeNotifier {
       filename: 'solarized_light.json',
       brightness: Brightness.light,
     ),
+    WorkbenchThemeEntry(
+      label: 'Dark High Contrast',
+      filename: _defaultHighContrastDark,
+      brightness: Brightness.dark,
+    ),
+    WorkbenchThemeEntry(
+      label: 'Light High Contrast',
+      filename: _defaultHighContrastLight,
+      brightness: Brightness.light,
+    ),
   ];
+
+  // workbenchThemeService.ts: ThemeSettingDefaults.COLOR_THEME_HC_DARK and
+  // COLOR_THEME_HC_LIGHT, the defaults of
+  // `workbench.preferredHighContrastColorTheme` and
+  // `workbench.preferredHighContrastLightColorTheme`.
+  static const String _defaultHighContrastDark = 'hc_black.json';
+  static const String _defaultHighContrastLight = 'hc_light.json';
 
   /// Shared brightness subscriptions, keyed by dispatcher, so multiple
   /// controllers can observe one [PlatformDispatcher] and unsubscribe in
   /// any order. See [_BrightnessHub].
-  static final Map<PlatformDispatcher, _BrightnessHub> _brightnessHubs = {};
+  static final Map<PlatformDispatcher, _DispatcherHub> _brightnessHubs = {};
+
+  /// Shared accessibility-feature subscriptions, keyed by dispatcher, for
+  /// the same reason as [_brightnessHubs].
+  static final Map<PlatformDispatcher, _DispatcherHub> _accessibilityHubs =
+      {};
 
   final VscodeColorThemeLoader _loader;
   final List<WorkbenchThemeEntry> _availableThemes;
@@ -126,6 +158,11 @@ class WorkbenchThemeController extends ChangeNotifier {
   ThemeMode _themeMode;
   String _preferredLight;
   String _preferredDark;
+  String _preferredHighContrastDark;
+  String _preferredHighContrastLight;
+  bool _highContrast;
+  bool _platformHighContrast;
+  bool _autoDetectHighContrast;
   Future<void> _pendingResolution = Future.value();
   bool _disposed = false;
 
@@ -140,11 +177,20 @@ class WorkbenchThemeController extends ChangeNotifier {
     required this._themeMode,
     required this._preferredLight,
     required this._preferredDark,
+    required this._preferredHighContrastDark,
+    required this._preferredHighContrastLight,
+    required bool? highContrast,
+    required this._autoDetectHighContrast,
     required this._platformDispatcher,
   }) : _theme = initialTheme,
        _selectedFilename = initialFilename,
-       _availableThemes = List.unmodifiable(availableThemes) {
-    _installPlatformBrightnessListener();
+       _availableThemes = List.unmodifiable(availableThemes),
+       _platformHighContrast =
+           _platformDispatcher.accessibilityFeatures.highContrast,
+       _highContrast =
+           highContrast ??
+           _platformDispatcher.accessibilityFeatures.highContrast {
+    _installPlatformListeners();
     _pendingResolution = _resolveActiveTheme();
   }
   // Intentionally not caching [initialTheme] under [initialFilename].
@@ -168,6 +214,11 @@ class WorkbenchThemeController extends ChangeNotifier {
   ///   via [preferredLight] / [preferredDark].
   /// - [ThemeMode.light] / [ThemeMode.dark]: pinned to the named slot
   ///   regardless of OS brightness.
+  ///
+  /// [highContrast] seeds the high-contrast flag; when null the controller
+  /// reads [AccessibilityFeatures.highContrast] from the dispatcher.
+  /// [autoDetectHighContrast] mirrors VS Code's
+  /// `window.autoDetectHighContrast` and defaults to on.
   factory WorkbenchThemeController({
     required WorkbenchTheme initialTheme,
     String initialFilename = 'dark_modern.json',
@@ -179,6 +230,10 @@ class WorkbenchThemeController extends ChangeNotifier {
     ThemeMode themeMode = ThemeMode.system,
     String preferredLight = 'light_modern.json',
     String preferredDark = 'dark_modern.json',
+    String preferredHighContrastDark = _defaultHighContrastDark,
+    String preferredHighContrastLight = _defaultHighContrastLight,
+    bool? highContrast,
+    bool autoDetectHighContrast = true,
     PlatformDispatcher? platformDispatcher,
   }) {
     return WorkbenchThemeController._(
@@ -192,6 +247,10 @@ class WorkbenchThemeController extends ChangeNotifier {
       themeMode: themeMode,
       preferredLight: preferredLight,
       preferredDark: preferredDark,
+      preferredHighContrastDark: preferredHighContrastDark,
+      preferredHighContrastLight: preferredHighContrastLight,
+      highContrast: highContrast,
+      autoDetectHighContrast: autoDetectHighContrast,
       platformDispatcher:
           platformDispatcher ?? WidgetsBinding.instance.platformDispatcher,
     );
@@ -218,6 +277,30 @@ class WorkbenchThemeController extends ChangeNotifier {
   /// Filename of the preferred dark theme. Active in [ThemeMode.dark]
   /// and in [ThemeMode.system] when the OS is in dark mode.
   String get preferredDark => _preferredDark;
+
+  /// Filename of the preferred high-contrast dark theme. Active in
+  /// [ThemeMode.system] when the OS is dark and high contrast is in force.
+  /// VS Code `workbench.preferredHighContrastColorTheme`.
+  String get preferredHighContrastDark => _preferredHighContrastDark;
+
+  /// Filename of the preferred high-contrast light theme. Active in
+  /// [ThemeMode.system] when the OS is light and high contrast is in force.
+  /// VS Code `workbench.preferredHighContrastLightColorTheme`.
+  String get preferredHighContrastLight => _preferredHighContrastLight;
+
+  /// Whether the OS asks for high contrast. Follows
+  /// [AccessibilityFeatures.highContrast], which Flutter's Windows and Linux
+  /// embedders report and the macOS embedder does not. A host that reads
+  /// the signal itself, such as macOS **Increase contrast**, sets it here.
+  /// The dispatcher's reading overwrites it only when that reading changes,
+  /// so an unrelated accessibility-feature change leaves a host's value in
+  /// place.
+  bool get highContrast => _highContrast;
+
+  /// Whether [highContrast] switches the active theme in
+  /// [ThemeMode.system]. VS Code `window.autoDetectHighContrast`, which
+  /// defaults to on.
+  bool get autoDetectHighContrast => _autoDetectHighContrast;
 
   /// Effective brightness of the active theme.
   ///
@@ -254,7 +337,7 @@ class WorkbenchThemeController extends ChangeNotifier {
     if (_disposed || _preferredLight == filename) return;
     _preferredLight = filename;
     notifyListeners();
-    if (_activeBrightness() == Brightness.light) {
+    if (!_highContrastActive && _activeBrightness() == Brightness.light) {
       _pendingResolution = _resolveActiveTheme();
     }
   }
@@ -263,9 +346,41 @@ class WorkbenchThemeController extends ChangeNotifier {
     if (_disposed || _preferredDark == filename) return;
     _preferredDark = filename;
     notifyListeners();
-    if (_activeBrightness() == Brightness.dark) {
+    if (!_highContrastActive && _activeBrightness() == Brightness.dark) {
       _pendingResolution = _resolveActiveTheme();
     }
+  }
+
+  set preferredHighContrastDark(String filename) {
+    if (_disposed || _preferredHighContrastDark == filename) return;
+    _preferredHighContrastDark = filename;
+    notifyListeners();
+    if (_highContrastActive && _activeBrightness() == Brightness.dark) {
+      _pendingResolution = _resolveActiveTheme();
+    }
+  }
+
+  set preferredHighContrastLight(String filename) {
+    if (_disposed || _preferredHighContrastLight == filename) return;
+    _preferredHighContrastLight = filename;
+    notifyListeners();
+    if (_highContrastActive && _activeBrightness() == Brightness.light) {
+      _pendingResolution = _resolveActiveTheme();
+    }
+  }
+
+  set highContrast(bool value) {
+    if (_disposed || _highContrast == value) return;
+    _highContrast = value;
+    notifyListeners();
+    _pendingResolution = _resolveActiveTheme();
+  }
+
+  set autoDetectHighContrast(bool value) {
+    if (_disposed || _autoDetectHighContrast == value) return;
+    _autoDetectHighContrast = value;
+    notifyListeners();
+    _pendingResolution = _resolveActiveTheme();
   }
 
   /// Load and activate [filename].
@@ -274,7 +389,10 @@ class WorkbenchThemeController extends ChangeNotifier {
   /// based on the picked theme's brightness. Picking a theme of the
   /// brightness opposite the current OS in [ThemeMode.system] flips
   /// `themeMode` to [ThemeMode.light] / [ThemeMode.dark] to match
-  /// (§spec:platform-brightness-sync observable behaviour).
+  /// (§spec:platform-brightness-sync observable behaviour). While high
+  /// contrast is in force, a pick of the OS brightness lands in
+  /// [preferredHighContrastDark] / [preferredHighContrastLight] instead, as
+  /// VS Code writes the preferred high-contrast setting then.
   ///
   /// No-op if the theme is already active. Results are cached so
   /// re-selecting a theme is synchronous on subsequent calls. If the
@@ -283,6 +401,17 @@ class WorkbenchThemeController extends ChangeNotifier {
     if (_disposed) return;
 
     final pickedBrightness = _brightnessFor(filename);
+
+    if (_highContrastActive &&
+        pickedBrightness == _platformDispatcher.platformBrightness) {
+      if (pickedBrightness == Brightness.light) {
+        _preferredHighContrastLight = filename;
+      } else {
+        _preferredHighContrastDark = filename;
+      }
+      await _loadAndActivate(filename);
+      return;
+    }
 
     // Update preferred slot for the picked brightness so the next
     // OS-appearance flip lands on the user's choice.
@@ -320,11 +449,21 @@ class WorkbenchThemeController extends ChangeNotifier {
       case ThemeMode.dark:
         return _preferredDark;
       case ThemeMode.system:
-        return _platformDispatcher.platformBrightness == Brightness.dark
-            ? _preferredDark
-            : _preferredLight;
+        final dark = _platformDispatcher.platformBrightness == Brightness.dark;
+        if (_highContrastActive) {
+          return dark
+              ? _preferredHighContrastDark
+              : _preferredHighContrastLight;
+        }
+        return dark ? _preferredDark : _preferredLight;
     }
   }
+
+  /// Whether the preferred high-contrast slots are in force: the mode
+  /// follows the system, auto-detection is on and the flag is set
+  /// (themeConfiguration.ts `getPreferredColorScheme`).
+  bool get _highContrastActive =>
+      _themeMode == ThemeMode.system && _autoDetectHighContrast && _highContrast;
 
   Brightness _activeBrightness() {
     switch (_themeMode) {
@@ -376,22 +515,53 @@ class WorkbenchThemeController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _installPlatformBrightnessListener() {
-    final hub = _brightnessHubs.putIfAbsent(
-      _platformDispatcher,
-      () => _BrightnessHub(_platformDispatcher),
-    );
-    hub.add(_handlePlatformBrightnessChanged);
+  void _installPlatformListeners() {
+    _brightnessHubs
+        .putIfAbsent(
+          _platformDispatcher,
+          () => _DispatcherHub(
+            read: () => _platformDispatcher.onPlatformBrightnessChanged,
+            write: (handler) =>
+                _platformDispatcher.onPlatformBrightnessChanged = handler,
+          ),
+        )
+        .add(_handlePlatformBrightnessChanged);
+    _accessibilityHubs
+        .putIfAbsent(
+          _platformDispatcher,
+          () => _DispatcherHub(
+            read: () => _platformDispatcher.onAccessibilityFeaturesChanged,
+            write: (handler) =>
+                _platformDispatcher.onAccessibilityFeaturesChanged = handler,
+          ),
+        )
+        .add(_handleAccessibilityFeaturesChanged);
   }
 
-  void _removePlatformBrightnessListener() {
-    final hub = _brightnessHubs[_platformDispatcher];
+  void _removePlatformListeners() {
+    _unsubscribe(_brightnessHubs, _handlePlatformBrightnessChanged);
+    _unsubscribe(_accessibilityHubs, _handleAccessibilityFeaturesChanged);
+  }
+
+  void _unsubscribe(
+    Map<PlatformDispatcher, _DispatcherHub> hubs,
+    VoidCallback handler,
+  ) {
+    final hub = hubs[_platformDispatcher];
     if (hub == null) return;
-    hub.remove(_handlePlatformBrightnessChanged);
+    hub.remove(handler);
     if (hub.isEmpty) {
       hub.restore();
-      _brightnessHubs.remove(_platformDispatcher);
+      hubs.remove(_platformDispatcher);
     }
+  }
+
+  void _handleAccessibilityFeaturesChanged() {
+    if (_disposed) return;
+    final reported = _platformDispatcher.accessibilityFeatures.highContrast;
+    if (reported == _platformHighContrast) return;
+    _platformHighContrast = reported;
+    highContrast = reported;
   }
 
   void _handlePlatformBrightnessChanged() {
@@ -403,27 +573,31 @@ class WorkbenchThemeController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _removePlatformBrightnessListener();
+    _removePlatformListeners();
     super.dispose();
   }
 }
 
-/// Fans one [PlatformDispatcher.onPlatformBrightnessChanged] slot out to
-/// any number of [WorkbenchThemeController]s sharing that dispatcher.
+/// Fans one single-handler [PlatformDispatcher] slot, such as
+/// [PlatformDispatcher.onPlatformBrightnessChanged] or
+/// [PlatformDispatcher.onAccessibilityFeaturesChanged], out to any number
+/// of [WorkbenchThemeController]s sharing that dispatcher.
 ///
-/// The dispatcher stores a single handler. Chaining controllers through
+/// The dispatcher stores a single handler per slot. Chaining controllers through
 /// it directly cannot be unwound for out-of-order disposal: a controller
 /// restoring its captured "previous" handler resurrects an already-
 /// disposed controller's callback. The hub keeps an order-independent
 /// subscriber list and restores the original handler only once the last
 /// subscriber leaves.
-class _BrightnessHub {
-  _BrightnessHub(this._dispatcher)
-    : _previous = _dispatcher.onPlatformBrightnessChanged {
-    _dispatcher.onPlatformBrightnessChanged = _dispatch;
+class _DispatcherHub {
+  _DispatcherHub({
+    required VoidCallback? Function() read,
+    required this._write,
+  }) : _previous = read() {
+    _write(_dispatch);
   }
 
-  final PlatformDispatcher _dispatcher;
+  final void Function(VoidCallback?) _write;
   final VoidCallback? _previous;
   final List<VoidCallback> _handlers = [];
 
@@ -433,7 +607,7 @@ class _BrightnessHub {
 
   void remove(VoidCallback handler) => _handlers.remove(handler);
 
-  void restore() => _dispatcher.onPlatformBrightnessChanged = _previous;
+  void restore() => _write(_previous);
 
   void _dispatch() {
     _previous?.call();
