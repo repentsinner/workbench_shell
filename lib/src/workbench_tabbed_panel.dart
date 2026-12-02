@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'codicons.dart';
 import 'connected_tab_indicator.dart';
+import 'contrast_outline.dart';
 import 'layout_constants.dart';
 import 'theming/hover_style.dart';
 import 'workbench_panel.dart';
@@ -314,6 +315,7 @@ class _WorkbenchTabbedPanelState extends State<WorkbenchTabbedPanel>
                   ? WorkbenchLayoutConstants.connectedPaneTabPadding
                   : WorkbenchLayoutConstants.panelTabPadding,
               dividerColor: modernUI ? theme.tabDivider : null,
+              outline: theme.contrastActiveBorder,
               child: _buildTabLabel(context, theme, widget.tabs[i]),
             ),
           ),
@@ -491,6 +493,11 @@ class _HoverableTabLabel extends StatefulWidget {
   /// this tab nor the one before it is active, as `connectedPaneTabs.css`
   /// shows `.tab-divider`. Null off the treatment, which draws none.
   final Color? dividerColor;
+
+  /// `contrastActiveBorder`. When set, the label box is outlined solid while
+  /// active and dashed while hovered, and no hover fill paints
+  /// (`paneCompositePart.css`, §spec:high-contrast).
+  final Color? outline;
   final Widget child;
 
   const _HoverableTabLabel({
@@ -503,6 +510,7 @@ class _HoverableTabLabel extends StatefulWidget {
     required this.hoverInset,
     required this.horizontalPadding,
     required this.dividerColor,
+    required this.outline,
     required this.child,
   });
 
@@ -559,7 +567,8 @@ class _HoverableTabLabelState extends State<_HoverableTabLabel> {
     // fill sits behind the label at the indicator's box and never enters the
     // layout, so hovering moves no label (`tabs.css` changes only the
     // indicator's colour on `:hover`).
-    final fill = widget.inactiveHoverBackground;
+    final outline = widget.outline;
+    final fill = outline == null ? widget.inactiveHoverBackground : null;
     final active = widget.controller.index;
     final divider = widget.dividerColor;
     final showDivider =
@@ -591,7 +600,13 @@ class _HoverableTabLabelState extends State<_HoverableTabLabel> {
               padding: EdgeInsets.symmetric(
                 horizontal: widget.horizontalPadding,
               ),
-              child: label,
+              child: ContrastOutline(
+                color: isActive || _hovering ? outline : null,
+                style: isActive
+                    ? ContrastOutlineStyle.solid
+                    : ContrastOutlineStyle.dashed,
+                child: label,
+              ),
             ),
             if (showDivider)
               Positioned(

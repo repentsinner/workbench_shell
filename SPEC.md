@@ -3716,16 +3716,26 @@ fills to outlines, as upstream's theming participants do:
 | Surface | Active or checked | Hover | Other |
 |---|---|---|---|
 | Activity bar item | 1px solid outline | 1px dashed outline | Active indicator hidden while the bar is unfocused |
-| Editor tab | 1px solid outline, inset 5px | 1px dashed outline | Selected but inactive: dotted; tab actions always visible |
+| Editor tab | 1px solid outline, inset 5px | 1px dashed outline, inset 5px | Selected but inactive: dotted; tab actions on active, hovered and dirty tabs |
 | Panel and sidebar title tabs | 1px solid outline | 1px dashed outline | |
 | Status bar item | 1px solid outline when pressed | 1px dashed outline | No pressed fill |
 | Toolbar and action buttons | | `toolbar.hoverOutline`, dashed | No hover fill |
-| Menu rows | | `menu.selectionBorder`, dashed | |
+| Menu rows | `menu.selectionBorder`, solid, for keyboard focus | `contrastActiveBorder`, dashed | No highlight fill |
+
+Outlines take `contrastActiveBorder` unless the table names another
+token. Panel and sidebar title tabs outline the label box; every other
+surface outlines its own box 1px inside the edge. Upstream's dotted
+editor tab marks a multi-selected tab, and the shell offers no tab
+multi-selection, so it draws no dotted outline.
+`WorkbenchTheme.drawsContrastOutlines` reports whether the outlines are
+on, for any surface that drops a translucent treatment in high contrast.
 
 Sources: [`activitybarPart.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/activitybar/activitybarPart.ts),
 [`multiEditorTabsControl.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/multiEditorTabsControl.ts),
 [`paneCompositePart.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/media/paneCompositePart.css),
-[`statusbarpart.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/statusbar/media/statusbarpart.css).
+[`statusbarpart.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/statusbar/media/statusbarpart.css),
+workbench [`style.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/media/style.css),
+[`menu.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/menu/menu.ts).
 
 Under Modern UI the shell keeps the corner radii and drops what high
 contrast cannot use: tab fills and shadows, frosted glass, and
@@ -3917,6 +3927,8 @@ and makes a stale row visible on inspection.
 | `panelMinHeight` | 77 | [`panelPart.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/panel/panelPart.ts) — `readonly minimumHeight: number = 77` | 1.138.0 |
 | `panelDefaultHeightRatio` | 1/3 | [`layout.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/layout.ts) — `PANEL_SIZE.defaultValue = … mainContainerDimension.height / 3` for a bottom panel | 1.148.0 |
 | `editorMinHeight` | 70 | [`editor.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/editor.ts) — `DEFAULT_EDITOR_MIN_DIMENSIONS = new Dimension(220, 70)` | 1.148.0 |
+| `editorTabContrastOutlineOffset` | -5 | [`multiEditorTabsControl.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/multiEditorTabsControl.ts) — the high-contrast tab outline, `outline: 1px solid; outline-offset: -5px` (§spec:high-contrast) | 1.148.0 |
+| `activityBarContrastOutlinePadding` | 6 | [`activitybarPart.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/activitybar/activitybarPart.ts) — `.action-label::before { padding: 6px }` under a set `contrastActiveBorder`, the box the item's outline wraps (§spec:high-contrast) | 1.148.0 |
 | `notificationCardWidth` | 450 | [`notificationsToasts.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/notifications/notificationsToasts.ts) — `private static readonly MAX_WIDTH = 450` | 1.138.0 |
 | `iconNotificationSeverity` | 18 | [`notificationsList.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/media/notificationsList.css) — `.notification-list-item-icon { font-size: 18px }`, the one codicon the workbench draws above the 16px default | 1.148.0 |
 

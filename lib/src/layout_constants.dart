@@ -490,6 +490,23 @@ class WorkbenchLayoutConstants {
   /// outlines (§spec:design-size-ladders).
   static const double strokeThickness = 1.0;
 
+  // ==================== HIGH CONTRAST OUTLINES ====================
+  //
+  // Geometry of the outlines high contrast draws in place of fills
+  // (§spec:high-contrast). The outlines themselves are 1px
+  // [strokeThickness].
+
+  /// -5px — the CSS `outline-offset` of an editor tab's high-contrast
+  /// outline, which lays the 1px line 4–5px inside the tab's box
+  /// (`multiEditorTabsControl.ts`: `outline: 1px solid; outline-offset:
+  /// -5px`).
+  static const double editorTabContrastOutlineOffset = -5.0;
+
+  /// 6px — padding around a base activity bar icon that the high-contrast
+  /// outline wraps (`activitybarPart.ts`: `.action-label::before { padding:
+  /// 6px }`, outlined at offset 0).
+  static const double activityBarContrastOutlinePadding = 6.0;
+
   // ==================== MODERN UI SURFACE TREATMENT ====================
   //
   // VS Code frames the side bars, bottom panel, editor and activity bar as

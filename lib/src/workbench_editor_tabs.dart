@@ -18,6 +18,7 @@ import 'package:meta/meta.dart';
 
 import 'codicons.dart';
 import 'connected_tab_indicator.dart';
+import 'contrast_outline.dart';
 import 'layout_constants.dart';
 import 'workbench_intents.dart';
 import 'workbench_layout_state.dart';
@@ -1625,11 +1626,27 @@ class _EditorTabState extends State<_EditorTab> {
         onExit: (_) => setState(() => _tabHovered = false),
         child: GestureDetector(
           onTap: widget.onSelected,
-          child: metrics.connected
-              ? _buildConnected(content)
-              : _buildBase(content),
+          child: _contrastOutline(
+            metrics.connected
+                ? _buildConnected(content)
+                : _buildBase(content),
+          ),
         ),
       ),
+    );
+  }
+
+  /// High contrast outlines the tab 1px inside its box rather than relying
+  /// on a fill: solid while active, dashed while hovered
+  /// (`multiEditorTabsControl.ts`, §spec:high-contrast). The active tab stays
+  /// solid under the pointer, as upstream's more specific rule keeps it.
+  Widget _contrastOutline(Widget child) {
+    final active = widget.active;
+    return ContrastOutline(
+      color: active || _tabHovered ? widget.theme.contrastActiveBorder : null,
+      style: active ? ContrastOutlineStyle.solid : ContrastOutlineStyle.dashed,
+      offset: WorkbenchLayoutConstants.editorTabContrastOutlineOffset,
+      child: child,
     );
   }
 
@@ -1681,7 +1698,9 @@ class _EditorTabState extends State<_EditorTab> {
               ),
             ),
           )
-        else if (_tabHovered)
+        // High contrast drops the hover fill for the outline
+        // (`tabs.css`: `background-color: transparent`).
+        else if (_tabHovered && theme.contrastActiveBorder == null)
           Positioned.fill(
             child: Padding(
               padding: const EdgeInsets.symmetric(

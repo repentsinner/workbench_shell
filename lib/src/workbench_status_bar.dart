@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'codicons.dart';
+import 'contrast_outline.dart';
 import 'layout_constants.dart';
 import 'workbench_surface_treatment.dart';
 import 'workbench_theme.dart';
@@ -239,19 +240,52 @@ class _StatusBarEdgeItem extends InheritedWidget {
 /// `statusBarItem.hoverBackground` token rather than the host's
 /// `ThemeData.hoverColor`, so the item hovers to canon whether or not the
 /// host composed the chrome onto its theme (§spec:hover-canon).
-class _StatusBarInk extends StatelessWidget {
+///
+/// With `contrastActiveBorder` set, the item outlines itself 1px just inside
+/// its edge, dashed on hover and solid while pressed, and paints no pressed
+/// fill (`statusbarpart.css`, §spec:high-contrast).
+class _StatusBarInk extends StatefulWidget {
   final VoidCallback onTap;
   final Widget child;
 
   const _StatusBarInk({required this.onTap, required this.child});
 
   @override
+  State<_StatusBarInk> createState() => _StatusBarInkState();
+}
+
+class _StatusBarInkState extends State<_StatusBarInk> {
+  bool _hovered = false;
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: WorkbenchSurfaceTreatment.statusBarItemRadius(context),
-      hoverColor: context.workbenchTheme.statusBarItemHoverBackground,
-      child: child,
+    final theme = context.workbenchTheme;
+    final outline = theme.contrastActiveBorder;
+    final radius = WorkbenchSurfaceTreatment.statusBarItemRadius(context);
+    final ink = InkWell(
+      onTap: widget.onTap,
+      onHover: outline == null
+          ? null
+          : (hovered) => setState(() => _hovered = hovered),
+      onHighlightChanged: outline == null
+          ? null
+          : (pressed) => setState(() => _pressed = pressed),
+      borderRadius: radius,
+      hoverColor: theme.statusBarItemHoverBackground,
+      highlightColor: outline == null ? null : Colors.transparent,
+      splashColor: outline == null ? null : Colors.transparent,
+      child: widget.child,
+    );
+    if (outline == null || !(_hovered || _pressed)) return ink;
+    return ContrastOutline(
+      color: outline,
+      style: _pressed
+          ? ContrastOutlineStyle.solid
+          : ContrastOutlineStyle.dashed,
+      offset: -WorkbenchLayoutConstants.strokeThickness,
+      borderRadius: radius ?? BorderRadius.zero,
+      child: ink,
     );
   }
 }

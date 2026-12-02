@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'contrast_outline.dart';
 import 'layout_constants.dart';
 import 'workbench_intents.dart';
 import 'workbench_theme.dart';
@@ -439,6 +440,22 @@ ButtonStyle workbenchMenuButtonStyle(WorkbenchTheme workbench) {
   final selectionForeground = workbench.menuSelectionForeground;
   final selectionBackground = workbench.menuSelectionBackground;
   final selectionBorder = workbench.menuSelectionBorder;
+  // High contrast outlines the highlighted row instead of filling it
+  // (menu.ts: `.hc-black .action-item.focused { background: none }`): a
+  // solid `menu.selectionBorder` for keyboard focus, and a dashed
+  // `contrastActiveBorder` once the pointer hovers it (§spec:high-contrast).
+  final outlines = workbench.drawsContrastOutlines;
+  const rowRadius = BorderRadius.all(
+    Radius.circular(WorkbenchLayoutConstants.cornerRadiusMedium),
+  );
+  const rowShape = RoundedRectangleBorder(borderRadius: rowRadius);
+  OutlinedBorder rowOutline(Color color, ContrastOutlineStyle style) =>
+      ContrastOutlineBorder(
+        color: color,
+        style: style,
+        offset: -WorkbenchLayoutConstants.strokeThickness,
+        borderRadius: rowRadius,
+      );
   // One resolver serves the label and the icon — the same colour either way.
   final rowForeground = WidgetStateProperty.resolveWith<Color>(
     (states) => _isRowHighlighted(states) ? selectionForeground : foreground,
@@ -448,8 +465,9 @@ ButtonStyle workbenchMenuButtonStyle(WorkbenchTheme workbench) {
     // a translucent `list.hoverBackground` composites over the panel the
     // way it does upstream.
     backgroundColor: WidgetStateProperty.resolveWith(
-      (states) =>
-          _isRowHighlighted(states) ? selectionBackground : Colors.transparent,
+      (states) => _isRowHighlighted(states) && !outlines
+          ? selectionBackground
+          : Colors.transparent,
     ),
     foregroundColor: rowForeground,
     overlayColor: const WidgetStatePropertyAll(Colors.transparent),
@@ -458,8 +476,9 @@ ButtonStyle workbenchMenuButtonStyle(WorkbenchTheme workbench) {
     ),
     iconColor: rowForeground,
     // VS Code registers `menu.selectionBorder` as null outside high
-    // contrast; the highlighted row then draws no outline.
-    side: selectionBorder == null
+    // contrast; the highlighted row then draws no outline. In high contrast
+    // the shape below draws it instead.
+    side: selectionBorder == null || outlines
         ? null
         : WidgetStateProperty.resolveWith(
             (states) => _isRowHighlighted(states)
@@ -474,13 +493,19 @@ ButtonStyle workbenchMenuButtonStyle(WorkbenchTheme workbench) {
       Size(0, WorkbenchLayoutConstants.menuRowHeight),
     ),
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    shape: const WidgetStatePropertyAll(
-      RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(
-          Radius.circular(WorkbenchLayoutConstants.cornerRadiusMedium),
-        ),
-      ),
-    ),
+    shape: !outlines
+        ? const WidgetStatePropertyAll(rowShape)
+        : WidgetStateProperty.resolveWith((states) {
+            final hoverColor =
+                workbench.contrastActiveBorder ?? selectionBorder;
+            if (states.contains(WidgetState.hovered) && hoverColor != null) {
+              return rowOutline(hoverColor, ContrastOutlineStyle.dashed);
+            }
+            if (_isRowHighlighted(states) && selectionBorder != null) {
+              return rowOutline(selectionBorder, ContrastOutlineStyle.solid);
+            }
+            return rowShape;
+          }),
   );
 }
 
