@@ -2192,7 +2192,10 @@ void main() {
             _tab(
               'a',
               contextMenuEntries: const [
-                WorkbenchViewMenuTab(intent: _RevealIntent('a'), label: 'Reveal'),
+                WorkbenchViewMenuTab(
+                  intent: _RevealIntent('a'),
+                  label: 'Reveal',
+                ),
               ],
             ),
             _tab('b'),
