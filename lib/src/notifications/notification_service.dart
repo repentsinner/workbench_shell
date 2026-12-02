@@ -69,6 +69,30 @@ class NotificationService extends ChangeNotifier {
   /// Close the notification center.
   void hideCenter() => _setCenterVisible(false);
 
+  /// Open the notification center when it is closed, close it when it is
+  /// open (VS Code's `notifications.toggleList`).
+  void toggleCenter() => _setCenterVisible(!_centerVisible);
+
+  /// Whether [clearAll] has anything to close: some notification has no
+  /// active progress. The center disables Clear All otherwise.
+  bool get canClearAll => _notifications.any((n) => !n.hasActiveProgress);
+
+  /// Close the center, then every notification whose progress is not
+  /// active (VS Code's `NotificationsCenter.clearAll`). Listeners are
+  /// notified once.
+  void clearAll() {
+    final closing = [
+      for (final n in _notifications)
+        if (!n.hasActiveProgress) n.id,
+    ];
+    final wasVisible = _centerVisible;
+    _centerVisible = false;
+    for (final id in closing) {
+      _remove(id);
+    }
+    if (closing.isNotEmpty || wasVisible) notifyListeners();
+  }
+
   void _setCenterVisible(bool visible) {
     if (_centerVisible == visible) return;
     _centerVisible = visible;
@@ -186,10 +210,17 @@ class NotificationService extends ChangeNotifier {
     if (_remove(id)) notifyListeners();
   }
 
+  /// Removing the last notification hides the center
+  /// (`NotificationsCenter.onDidChangeNotification`).
+  void _hideCenterWhenEmpty() {
+    if (_notifications.isEmpty) _centerVisible = false;
+  }
+
   /// Close every live notification.
   void clear() {
     if (_notifications.isEmpty) return;
     _notifications.clear();
+    _hideCenterWhenEmpty();
     final controllers = _progressControllers.values.toList(growable: false);
     _progressControllers.clear();
     _cancelActions.clear();
@@ -276,7 +307,9 @@ class NotificationService extends ChangeNotifier {
     _notifications.removeWhere((n) => n.id == id);
     _cancelActions.remove(id);
     _progressControllers.remove(id)?.onExternalDismiss();
-    return _notifications.length != before;
+    final removed = _notifications.length != before;
+    if (removed) _hideCenterWhenEmpty();
+    return removed;
   }
 
   /// VS Code's `NotificationViewItem.equals`: progress is never equal; a

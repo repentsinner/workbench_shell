@@ -11,6 +11,7 @@ import 'package:workbench_shell/workbench_shell.dart';
 
 void main() {
   centerAndAdditionTests();
+  centerPanelTests();
 
   group('NotificationService.show', () {
     test('adds a notification and notifies listeners', () {
@@ -380,6 +381,75 @@ void centerAndAdditionTests() {
       controller.complete();
       service.dismiss(controller.id);
       expect(added, 0);
+    });
+  });
+}
+
+/// The center's model-side rules (SPEC §spec:notification-center-panel),
+/// after VS Code's `notificationsCenter.ts`.
+void centerPanelTests() {
+  group('NotificationService.toggleCenter', () {
+    test('opens a closed center and closes an open one', () {
+      final service = NotificationService();
+      service.toggleCenter();
+      expect(service.isCenterVisible, isTrue);
+      service.toggleCenter();
+      expect(service.isCenterVisible, isFalse);
+    });
+  });
+
+  group('NotificationService.clearAll', () {
+    test('closes every notification without active progress and hides the '
+        'center', () {
+      final service = NotificationService();
+      service.show(severity: NotificationSeverity.info, message: 'A');
+      final running = service.showProgress(message: 'Running');
+      final done = service.showProgress(message: 'Done');
+      done.complete();
+      service.showCenter();
+      var notified = 0;
+      service.addListener(() => notified++);
+
+      service.clearAll();
+
+      expect(service.notifications.map((n) => n.message), ['Running']);
+      expect(service.progressControllerFor(running.id), isNotNull);
+      expect(service.isCenterVisible, isFalse);
+      expect(notified, 1);
+    });
+
+    test('canClearAll is false when empty or when every notification has '
+        'active progress', () {
+      final service = NotificationService();
+      expect(service.canClearAll, isFalse);
+      final running = service.showProgress(message: 'Running');
+      expect(service.canClearAll, isFalse);
+      running.complete();
+      expect(service.canClearAll, isTrue);
+    });
+  });
+
+  group('NotificationService last removal', () {
+    test('closing the last notification hides the center', () {
+      final service = NotificationService();
+      final id = service.show(severity: NotificationSeverity.info, message: 'A');
+      service.showCenter();
+      service.dismiss(id);
+      expect(service.isCenterVisible, isFalse);
+    });
+
+    test('clear hides the center', () {
+      final service = NotificationService();
+      service.show(severity: NotificationSeverity.info, message: 'A');
+      service.showCenter();
+      service.clear();
+      expect(service.isCenterVisible, isFalse);
+    });
+
+    test('an empty center stays open until something is removed', () {
+      final service = NotificationService();
+      service.showCenter();
+      expect(service.isCenterVisible, isTrue);
     });
   });
 }

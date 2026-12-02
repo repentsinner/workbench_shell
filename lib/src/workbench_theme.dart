@@ -627,6 +627,30 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
   /// for in-progress emphasis.
   final Color notificationProgressFill;
 
+  /// Notification center outline. VS Code `notificationCenter.border`.
+  /// Optional on the constructor, falling back to [notificationBorder], so a
+  /// hand-built theme needs no new argument.
+  final Color notificationCenterBorder;
+
+  /// Notification center header text and icons. VS Code
+  /// `notificationCenterHeader.foreground`, which registers no default, so
+  /// the header inherits [notificationForeground]. Optional on the
+  /// constructor, falling back to that.
+  final Color notificationCenterHeaderForeground;
+
+  /// Notification center header fill. VS Code
+  /// `notificationCenterHeader.background`, defaulting to
+  /// `notifications.background` lightened by 0.3 (dark) or darkened by 0.05
+  /// (light). Optional on the constructor, falling back to
+  /// [notificationBackground].
+  final Color notificationCenterHeaderBackground;
+
+  /// The line between rows of the notification center. VS Code
+  /// `notifications.border`, defaulting to
+  /// `notificationCenterHeader.background`. Optional on the constructor,
+  /// falling back to [notificationCenterHeaderBackground].
+  final Color notificationCenterRowBorder;
+
   // ---- Domain color resolver input (§spec:hct-tonal-resolution) ----
   /// HCT tone (0–100) of the canonical chrome surface ([editorBackground]).
   ///
@@ -794,7 +818,21 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? connectedTabStripBackground,
     Color? modernPanelBorder,
     this._connectedEditorTabHoverBackground,
+    Color? notificationCenterBorder,
+    Color? notificationCenterHeaderForeground,
+    Color? notificationCenterHeaderBackground,
+    Color? notificationCenterRowBorder,
   }) : tabDivider = tabDivider ?? tabBorder,
+       notificationCenterBorder =
+           notificationCenterBorder ?? notificationBorder,
+       notificationCenterHeaderForeground =
+           notificationCenterHeaderForeground ?? notificationForeground,
+       notificationCenterHeaderBackground =
+           notificationCenterHeaderBackground ?? notificationBackground,
+       notificationCenterRowBorder =
+           notificationCenterRowBorder ??
+           notificationCenterHeaderBackground ??
+           notificationBackground,
        connectedTabStripBackground =
            connectedTabStripBackground ?? editorGroupHeaderTabsBackground,
        modernPanelBorder =
@@ -1049,6 +1087,18 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       fontWeight: FontWeight.w400,
     );
 
+    final notificationBg = map.resolve(
+      'notifications.background',
+      map.resolve(
+        'input.background',
+        dl(const Color(0xFF3C3C3C), const Color(0xFFFFFFFF)),
+      ),
+    );
+    // `darken(c, f)` scales lightness by `1 - f`, which is `_lighten` at `-f`.
+    final notificationCenterHeaderBg = map.resolve(
+      'notificationCenterHeader.background',
+      dl(_lighten(notificationBg, 0.3), _lighten(notificationBg, -0.05)),
+    );
     return WorkbenchTheme(
       // Activity bar
       activityBarBackground: map.resolve(
@@ -1500,13 +1550,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       // Notification center (§spec:notification-center) — VS Code surfaces these through
       // `notifications.*`; fall back to neighbouring chrome tokens
       // when absent so older themes still render coherent cards.
-      notificationBackground: map.resolve(
-        'notifications.background',
-        map.resolve(
-          'input.background',
-          dl(const Color(0xFF3C3C3C), const Color(0xFFFFFFFF)),
-        ),
-      ),
+      notificationBackground: notificationBg,
       notificationBorder: map.resolve('notifications.border', panelBorder),
       notificationForeground: map.resolve('notifications.foreground', fg),
       notificationCloseForeground: map.resolve(
@@ -1532,6 +1576,18 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
           .resolve('notifications.border', panelBorder)
           .withValues(alpha: 0.3),
       notificationProgressFill: map.resolve('progressBar.background', accentFg),
+      // The center's own keys (theme.ts). The header lightens the card fill
+      // by 0.3 on dark themes and darkens it by 0.05 on light ones; the row
+      // divider defaults to the header fill; the outline shares the toast
+      // outline's chain, so it falls back to [notificationBorder].
+      notificationCenterBorder: map['notificationCenter.border'],
+      notificationCenterHeaderForeground:
+          map['notificationCenterHeader.foreground'],
+      notificationCenterHeaderBackground: notificationCenterHeaderBg,
+      notificationCenterRowBorder: map.resolve(
+        'notifications.border',
+        notificationCenterHeaderBg,
+      ),
       // HCT tone of the canonical chrome surface (editor background).
       // A host's domain theme reads this to pick contrasting palette
       // tones — see SPEC §spec:hct-tonal-resolution.
@@ -1698,6 +1754,10 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? notificationProgressTrack,
     Color? notificationProgressFill,
     double? surfaceTone,
+    Color? notificationCenterBorder,
+    Color? notificationCenterHeaderForeground,
+    Color? notificationCenterHeaderBackground,
+    Color? notificationCenterRowBorder,
   }) {
     return WorkbenchTheme(
       activityBarBackground:
@@ -1934,6 +1994,16 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
           notificationProgressTrack ?? this.notificationProgressTrack,
       notificationProgressFill:
           notificationProgressFill ?? this.notificationProgressFill,
+      notificationCenterBorder:
+          notificationCenterBorder ?? this.notificationCenterBorder,
+      notificationCenterHeaderForeground:
+          notificationCenterHeaderForeground ??
+          this.notificationCenterHeaderForeground,
+      notificationCenterHeaderBackground:
+          notificationCenterHeaderBackground ??
+          this.notificationCenterHeaderBackground,
+      notificationCenterRowBorder:
+          notificationCenterRowBorder ?? this.notificationCenterRowBorder,
       surfaceTone: surfaceTone ?? this.surfaceTone,
     );
   }
@@ -2313,6 +2383,22 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
         notificationProgressFill,
         other.notificationProgressFill,
       ),
+      notificationCenterBorder: c(
+        notificationCenterBorder,
+        other.notificationCenterBorder,
+      ),
+      notificationCenterHeaderForeground: c(
+        notificationCenterHeaderForeground,
+        other.notificationCenterHeaderForeground,
+      ),
+      notificationCenterHeaderBackground: c(
+        notificationCenterHeaderBackground,
+        other.notificationCenterHeaderBackground,
+      ),
+      notificationCenterRowBorder: c(
+        notificationCenterRowBorder,
+        other.notificationCenterRowBorder,
+      ),
       surfaceTone: surfaceTone + (other.surfaceTone - surfaceTone) * t,
     );
   }
@@ -2497,6 +2583,12 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
               other.notificationActionHoverBackground &&
           notificationProgressTrack == other.notificationProgressTrack &&
           notificationProgressFill == other.notificationProgressFill &&
+          notificationCenterBorder == other.notificationCenterBorder &&
+          notificationCenterHeaderForeground ==
+              other.notificationCenterHeaderForeground &&
+          notificationCenterHeaderBackground ==
+              other.notificationCenterHeaderBackground &&
+          notificationCenterRowBorder == other.notificationCenterRowBorder &&
           surfaceTone == other.surfaceTone;
 
   @override
@@ -2657,6 +2749,10 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     notificationActionHoverBackground,
     notificationProgressTrack,
     notificationProgressFill,
+    notificationCenterBorder,
+    notificationCenterHeaderForeground,
+    notificationCenterHeaderBackground,
+    notificationCenterRowBorder,
     surfaceTone,
   ]);
 }

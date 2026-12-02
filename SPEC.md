@@ -1462,8 +1462,9 @@ tab, so the shell binds it (§spec:editor-tabs).
 
 Menu entries (§spec:menu-bar) and keyboard shortcuts (§spec:shortcuts) dispatch
 through Flutter's `Actions`/`Intent` machinery. The shell
-publishes `ToggleBottomPanelIntent` and the editor-tab intents of
-§spec:editor-tabs. Every other command is host-defined — each command-bearing
+publishes `ToggleBottomPanelIntent`, the editor-tab intents of
+§spec:editor-tabs and the notification-center intents of
+§spec:notification-center-panel. Every other command is host-defined — each command-bearing
 `WorkbenchMenuEntry` (§spec:menu-model) carries an arbitrary
 `Intent`, and hosts install their own `Shortcuts` bindings for
 host-specific activators. Hosts register `Action<Intent>`
@@ -3909,6 +3910,12 @@ and makes a stale row visible on inspection.
 | `notificationToastGap` | 8 | same file — two adjacent `margin: 4px` | 1.148.0 |
 | `modernNotificationToastInset` | 8 | [`notificationsDialogs.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/notificationsDialogs.css) — `spacing-size80` from the right and `spacing-size360` (a 28px status bar plus 8px) from the bottom, less the 4px margin the toast adds back | 1.148.0 |
 | `modernNotificationToastGap` | 4 | same file — `margin-bottom: spacing-sizeNone` on every toast but the last | 1.148.0 |
+| `notificationCenterMaxHeight` | 400 | [`notificationsCenter.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsCenter.ts) — `MAX_DIMENSIONS = new Dimension(450, 400)`, the list beneath the header. The center takes the toast insets: [`notificationsCenter.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/media/notificationsCenter.css) `right: 7px; bottom: 29px`, and 8px and 36px in `notificationsDialogs.css` | 1.148.0 |
+| `notificationCenterHeaderHeight` | 35 | `notificationsCenter.css` — `.notifications-center-header { height: 35px }` | 1.148.0 |
+| `notificationRowHeight` | 42 | [`notificationsViewer.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsViewer.ts) — `DEFAULT_NOTIFICATION_ROW_HEIGHT = 42` | 1.148.0 |
+| `modernNotificationRowHeight` | 34 | same file — `COMPACT_NOTIFICATION_ROW_HEIGHT = 34`, set by `modernUI.contribution.ts` | 1.148.0 |
+| `notificationRowLineHeight` | 22 | [`notificationsList.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/media/notificationsList.css) — `line-height: 22px` | 1.148.0 |
+| `notificationRowInset` | 5 | same file — `padding: 10px 5px`, details `padding-left: 5px`, buttons `margin: 4px 5px`; `notificationsCenter.css` header `padding-right: 5px` | 1.148.0 |
 | `iconNotificationSeverity` | 18 | [`notificationsList.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/media/notificationsList.css) — `.notification-list-item-icon { font-size: 18px }`, the one codicon the workbench draws above the 16px default | 1.148.0 |
 
 **Constants without a VS Code peer.** Some
@@ -4610,9 +4617,11 @@ for good once it times out.
 - **Source**: an optional label, shown as "Source: {label}" when the
   entry is expanded.
 - **Actions**: primary actions render as buttons, the first one
-  prominent. Secondary actions sit behind a "More Actions…" button
-  that opens a menu. Invoking an action closes the notification unless
-  the action is marked `keepOpen`.
+  prominent. Invoking a primary action closes the notification unless
+  the action is marked `keepOpen`. Secondary actions sit behind a
+  "More Actions..." gear in the row's toolbar that opens a menu;
+  invoking one runs it and leaves the notification open
+  ([`notificationsViewer.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsViewer.ts)).
 
 ### Toasts §spec:notification-toasts
 
@@ -4645,27 +4654,44 @@ for good once it times out.
 
 ### Center §spec:notification-center-panel
 
-- The center opens over the workbench at the bottom-right corner, above
-  the status bar, at most 450 px wide and 400 px tall, and never taller
-  than the window allows.
+- The center opens over the workbench where a toast sits: 7 px from
+  the right edge and 7 px above the status bar, or 8 px under Modern
+  UI. It is at most 450 px wide and 16 px narrower than the window.
+  Its list is at most 400 px tall beneath a 35 px header, and no
+  taller than the window less the header, the status bar and 12 px at
+  each end
+  ([`notificationsCenter.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsCenter.ts)).
 - Its header reads "NOTIFICATIONS", or "NO NEW NOTIFICATIONS" when
-  empty, and carries Clear All, a Do Not Disturb toggle and Hide.
-  Clear All closes every notification whose progress is not active,
-  and is disabled when nothing qualifies.
-- Each row shows the severity icon, the message and, on hover or
-  focus, a close button. A row with secondary content expands and
-  collapses to reveal the source, the action buttons and the full
-  message. Active progress removes the close affordance.
-- Rows are 42 px tall, and 34 px under Modern UI
+  empty; under Modern UI it reads "Notifications" or "No New
+  Notifications" at the part-title tier. The header carries Clear All,
+  a Do Not Disturb toggle and Hide. Clear All closes the center, then
+  every notification whose progress is not active, and is disabled
+  when nothing qualifies.
+- Each row shows the severity icon and the message. Its toolbar shows
+  on hover, while focus is in the list, or while the row is expanded,
+  and holds "More Actions..." when the notification has secondary
+  actions, the expand or collapse toggle, and a close button. Active
+  progress removes the close button.
+- A notification with primary actions is always expanded. Any other
+  row offers the expand toggle when it has a source or its message
+  overflows one line. An expanded row wraps the full message and adds
+  a details row with "Source: {label}" and the primary buttons.
+- Rows are 42 px tall, and 34 px under Modern UI; the details row
+  adds the same again
   ([`notificationsViewer.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsViewer.ts)).
 - Removing the last notification hides the center.
+- Opening the center focuses its first row. Closing it with focus
+  inside returns focus to where it was before the center opened.
 - Escape closes the center or, with the center closed, hides the
   toasts. Delete (Cmd+Backspace on macOS) closes the focused
   notification; Left and Right collapse and expand it; Space and Enter
-  toggle it. The shell publishes intents for showing, hiding and
-  toggling the center and for clearing all notifications
-  (§spec:action-dispatch), so a host can bind VS Code's
-  Cmd/Ctrl+K Cmd/Ctrl+Shift+N chord or any other key.
+  toggle it; Up and Down move between rows
+  ([`notificationsCommands.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsCommands.ts)).
+- The shell publishes `ShowNotificationsCenterIntent`,
+  `HideNotificationsCenterIntent`, `ToggleNotificationsCenterIntent`
+  and `ClearAllNotificationsIntent` (§spec:action-dispatch), which
+  `NotificationHost` handles for the subtree it wraps, so a host can
+  bind VS Code's Cmd/Ctrl+K Cmd/Ctrl+Shift+N chord or any other key.
 
 ### Status bar bell §spec:notification-bell
 

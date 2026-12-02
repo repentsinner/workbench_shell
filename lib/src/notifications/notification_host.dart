@@ -2,13 +2,16 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../codicons.dart';
 import '../layout_constants.dart';
+import '../workbench_intents.dart';
 import '../workbench_surface_treatment.dart';
 import '../workbench_theme.dart';
 import 'notification.dart';
+import 'notification_center.dart';
 import 'notification_service.dart';
 
 /// The corner-radius ladder's 4px tier, as a `BorderRadius`. Every notification
@@ -42,6 +45,13 @@ const BorderRadius _smallRadius = WorkbenchLayoutConstants.controlsRadius;
 /// - The close button closes the notification. Opening the center removes
 ///   every toast.
 /// - A toast slides up and fades in over 300ms, ease-out.
+///
+/// The host also renders the notification center while
+/// [NotificationService.isCenterVisible] holds, where a toast would sit
+/// (SPEC §spec:notification-center-panel), and handles
+/// [ShowNotificationsCenterIntent], [HideNotificationsCenterIntent],
+/// [ToggleNotificationsCenterIntent] and [ClearAllNotificationsIntent] for
+/// [child]. Escape closes the center or, with it closed, hides the toasts.
 class NotificationHost extends StatefulWidget {
   /// Service whose notifications this host renders.
   final NotificationService service;
@@ -110,6 +120,35 @@ class _NotificationHostState extends State<NotificationHost>
 
   /// Whether the notifications present at mount have been offered a toast.
   bool _seeded = false;
+
+  /// The center intents (§spec:notification-center-panel), built once so a
+  /// listener's subscription outlives rebuilds.
+  late final Map<Type, Action<Intent>> _actions = {
+    ShowNotificationsCenterIntent: CallbackAction<ShowNotificationsCenterIntent>(
+      onInvoke: (_) => widget.service.showCenter(),
+    ),
+    HideNotificationsCenterIntent: CallbackAction<HideNotificationsCenterIntent>(
+      onInvoke: (_) => widget.service.hideCenter(),
+    ),
+    ToggleNotificationsCenterIntent:
+        CallbackAction<ToggleNotificationsCenterIntent>(
+          onInvoke: (_) => widget.service.toggleCenter(),
+        ),
+    ClearAllNotificationsIntent: CallbackAction<ClearAllNotificationsIntent>(
+      onInvoke: (_) => widget.service.clearAll(),
+    ),
+    _EscapeNotificationsIntent: _EscapeNotificationsAction(this),
+  };
+
+  /// Escape: `notifications.hideList` while the center is open, otherwise
+  /// `notifications.hideToasts`.
+  void _escape() {
+    if (widget.service.isCenterVisible) {
+      widget.service.hideCenter();
+      return;
+    }
+    setState(_removeAllToasts);
+  }
 
   @override
   void initState() {
@@ -310,6 +349,19 @@ class _NotificationHostState extends State<NotificationHost>
     final gap = modernUI
         ? WorkbenchLayoutConstants.modernNotificationToastGap
         : WorkbenchLayoutConstants.notificationToastGap;
+    return Actions(
+      actions: _actions,
+      child: Shortcuts(
+        shortcuts: const {
+          SingleActivator(LogicalKeyboardKey.escape):
+              _EscapeNotificationsIntent(),
+        },
+        child: _buildOverlay(theme, inset, gap),
+      ),
+    );
+  }
+
+  Widget _buildOverlay(WorkbenchTheme theme, double inset, double gap) {
     return LayoutBuilder(
       builder: (context, constraints) {
         // `computeMaxDimensions`: at most 450 wide and 8px clear of each
@@ -326,6 +378,14 @@ class _NotificationHostState extends State<NotificationHost>
             constraints.maxHeight -
             widget.bottomInset -
             2 * WorkbenchLayoutConstants.notificationToastsVerticalPadding;
+        // `NotificationsCenter.layout`: the list is at most 400 tall, and no
+        // taller than the window less the header, the status bar and 12px
+        // top and bottom.
+        final centerListHeight = math.min(
+          WorkbenchLayoutConstants.notificationCenterMaxHeight,
+          availableHeight -
+              WorkbenchLayoutConstants.notificationCenterHeaderHeight,
+        );
         return Stack(
           children: [
             if (widget.child != null) Positioned.fill(child: widget.child!),
@@ -350,10 +410,47 @@ class _NotificationHostState extends State<NotificationHost>
                   ],
                 ),
               ),
+            if (widget.service.isCenterVisible)
+              Positioned(
+                right: inset,
+                bottom: widget.bottomInset + inset,
+                width: width,
+                child: KeyedSubtree(
+                  key: const ValueKey('notification-center'),
+                  child: NotificationCenterPanel(
+                    service: widget.service,
+                    maxListHeight: centerListHeight,
+                  ),
+                ),
+              ),
           ],
         );
       },
     );
+  }
+}
+
+/// Escape over the workbench (VS Code binds it to `notifications.hideList`
+/// and `notifications.hideToasts`). Private: the host binds it itself.
+class _EscapeNotificationsIntent extends Intent {
+  const _EscapeNotificationsIntent();
+}
+
+/// Disabled while neither the center nor a toast shows, so Escape reaches
+/// any binding above the host.
+class _EscapeNotificationsAction extends Action<_EscapeNotificationsIntent> {
+  final _NotificationHostState host;
+
+  _EscapeNotificationsAction(this.host);
+
+  @override
+  bool isEnabled(_EscapeNotificationsIntent intent) =>
+      host.widget.service.isCenterVisible || host._toasts.isNotEmpty;
+
+  @override
+  Object? invoke(_EscapeNotificationsIntent intent) {
+    host._escape();
+    return null;
   }
 }
 
@@ -559,37 +656,9 @@ class _NotificationCard extends StatelessWidget {
     required this.onHoverChanged,
   });
 
-  /// The severity a card renders: the deprecated `success` and `progress`
-  /// render as `info`, VS Code having only three visible severities.
-  static NotificationSeverity _visibleSeverity(NotificationSeverity severity) {
-    switch (severity) {
-      case NotificationSeverity.warning:
-      case NotificationSeverity.error:
-        return severity;
-      // The deprecated severities fall through to info.
-      // ignore: deprecated_member_use_from_same_package
-      case NotificationSeverity.success:
-      // ignore: deprecated_member_use_from_same_package
-      case NotificationSeverity.progress:
-      case NotificationSeverity.info:
-        return NotificationSeverity.info;
-    }
-  }
-
-  IconData _iconFor(NotificationSeverity severity) {
-    switch (severity) {
-      case NotificationSeverity.warning:
-        return Codicons.warning;
-      case NotificationSeverity.error:
-        return Codicons.error;
-      default:
-        return Codicons.info;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final severity = _visibleSeverity(notification.severity);
+    final severity = visibleNotificationSeverity(notification.severity);
     final severityColor = theme.severityForeground(severity);
     // The card is a card surface: the treatment rounds it at the same tier a
     // workbench part takes (§spec:modern-ui-surfaces). The clip and the fill
@@ -630,7 +699,7 @@ class _NotificationCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(
-                        _iconFor(severity),
+                        notificationSeverityIcon(severity),
                         color: severityColor,
                         size: WorkbenchLayoutConstants
                             .iconNotificationSeverity,
