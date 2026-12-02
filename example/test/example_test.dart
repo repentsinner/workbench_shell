@@ -988,8 +988,9 @@ void main() {
     final centerLeft = panelRect().left;
     expect(centerLeft, greaterThan(100));
 
-    // Select Justify: the panel now spans the full width, so its left edge
-    // moves left, past the activity bar and side bar to the window edge.
+    // Select Justify: the panel now spans beneath the side bar, so its left
+    // edge moves left, past the side bar to the activity bar, which keeps its
+    // full-height column.
     final context = tester.element(find.byType(WorkbenchLayout));
     Actions.invoke(
       context,
@@ -998,13 +999,14 @@ void main() {
     await tester.pumpAndSettle();
     final justifyLeft = panelRect().left;
     expect(justifyLeft, lessThan(centerLeft - 40));
-    // The panel card gives up the cluster's perimeter gutter and its own
-    // stroke inside its allocation (§spec:modern-ui-surfaces), so its content
-    // starts that far in from the window edge.
+    // The panel card leads with the inter-card gap toward the rail and draws
+    // its own stroke inside its allocation (§spec:modern-ui-surfaces), so its
+    // content starts that far past the activity bar.
     expect(
       justifyLeft,
       closeTo(
-        WorkbenchLayoutConstants.floatingCardPerimeter +
+        WorkbenchLayoutConstants.activityBarWidth +
+            WorkbenchLayoutConstants.floatingCardGap +
             WorkbenchLayoutConstants.strokeThickness,
         0.001,
       ),
