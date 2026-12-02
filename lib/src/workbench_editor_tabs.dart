@@ -13,10 +13,10 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter/rendering.dart' show FlexParentData, RenderFlex;
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meta/meta.dart';
 
+import 'codicons.dart';
 import 'connected_tab_indicator.dart';
 import 'layout_constants.dart';
 import 'workbench_intents.dart';
@@ -1712,8 +1712,7 @@ class _EditorTabState extends State<_EditorTab> {
     final revealsClose = metrics.connected ? _tabHovered : _actionHovered;
     final showsDot = tab.isDirty && (onClose == null || !revealsClose);
     Widget glyph = Icon(
-      showsDot ? Symbols.fiber_manual_record : Symbols.close_rounded,
-      fill: showsDot ? 1 : 0,
+      showsDot ? Codicons.circleFilled : Codicons.closeSmall,
       size: WorkbenchLayoutConstants.iconMd,
       color: foreground,
     );

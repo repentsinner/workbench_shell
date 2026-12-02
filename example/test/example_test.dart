@@ -5,6 +5,8 @@
 // switch on tap, and the initial active panel (Problems) renders
 // its content body.
 
+import 'dart:convert';
+
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -29,6 +31,23 @@ Material openSelectListPanel(WidgetTester tester) {
 }
 
 void main() {
+  test("a consuming app resolves the shell's codicon font", () async {
+    // A dependency's fonts register under packages/<package>/<family>,
+    // the family an IconData with fontPackage looks up.
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final manifest =
+        jsonDecode(await rootBundle.loadString('FontManifest.json'))
+            as List<dynamic>;
+    final families = manifest
+        .cast<Map<String, dynamic>>()
+        .map((entry) => entry['family']);
+    expect(
+      families,
+      contains('packages/${Codicons.close.fontPackage}/'
+          '${Codicons.close.fontFamily}'),
+    );
+  });
+
   testWidgets('every select is select-only, never a text entry', (
     tester,
   ) async {
@@ -120,7 +139,7 @@ void main() {
 
     // The Folders pane starts expanded: chevron down, body visible.
     expect(find.text('lib/\nexample/\ntest/\nstyles/'), findsOneWidget);
-    expect(find.byIcon(Symbols.expand_more_rounded), findsWidgets);
+    expect(find.byIcon(Codicons.chevronDown), findsWidgets);
 
     // Tapping the header collapses it — body hidden, chevron flips right.
     await tester.tap(find.text('workbench_shell'));
@@ -260,13 +279,13 @@ void main() {
     );
 
     // Idle: error 0 and warning 0 render unconditionally; no info glyph.
-    expect(inProblemsItem(find.byIcon(Symbols.error_rounded)), findsOneWidget);
+    expect(inProblemsItem(find.byIcon(Codicons.error)), findsOneWidget);
     expect(
-      inProblemsItem(find.byIcon(Symbols.warning_rounded)),
+      inProblemsItem(find.byIcon(Codicons.warning)),
       findsOneWidget,
     );
     expect(inProblemsItem(find.text('0')), findsNWidgets(2));
-    expect(inProblemsItem(find.byIcon(Symbols.info_rounded)), findsNothing);
+    expect(inProblemsItem(find.byIcon(Codicons.info)), findsNothing);
 
     // The host reports an info diagnostic (the demo derives counts from
     // active notifications): the item grows an info segment.
@@ -277,7 +296,7 @@ void main() {
     await tester.tap(find.text('Info'));
     await tester.pump();
 
-    expect(inProblemsItem(find.byIcon(Symbols.info_rounded)), findsOneWidget);
+    expect(inProblemsItem(find.byIcon(Codicons.info)), findsOneWidget);
     expect(inProblemsItem(find.text('1')), findsOneWidget);
   });
 
@@ -443,7 +462,7 @@ void main() {
       // above the host's own rows.
       final disclosure = find.descendant(
         of: splitButtons.first,
-        matching: find.byIcon(Symbols.expand_more_rounded),
+        matching: find.byIcon(Codicons.chevronDown),
       );
       await tester.ensureVisible(disclosure);
       await tester.pumpAndSettle();
@@ -1378,12 +1397,12 @@ void main() {
         of: tabOf('lorem-ipsum.txt'),
         matching: find.byIcon(icon),
       );
-      expect(inLoremTab(Symbols.close_rounded), findsOneWidget);
+      expect(inLoremTab(Codicons.closeSmall), findsOneWidget);
 
       await tester.tap(find.text('Mark Unsaved'));
       await tester.pumpAndSettle();
-      expect(inLoremTab(Symbols.fiber_manual_record), findsOneWidget);
-      expect(inLoremTab(Symbols.close_rounded), findsNothing);
+      expect(inLoremTab(Codicons.circleFilled), findsOneWidget);
+      expect(inLoremTab(Codicons.closeSmall), findsNothing);
       expect(find.text('Mark Saved'), findsOneWidget);
     });
 
@@ -1400,7 +1419,7 @@ void main() {
 
       Finder closeOf(String label) => find.descendant(
         of: tabOf(label),
-        matching: find.byIcon(Symbols.close_rounded),
+        matching: find.byIcon(Codicons.closeSmall),
       );
 
       // Untitled-1 is active; release-notes.md was active before it, so it

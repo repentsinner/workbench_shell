@@ -736,7 +736,7 @@ void main() {
         tester,
         find.descendant(
           of: tabOf('a'),
-          matching: find.byIcon(Symbols.close_rounded),
+          matching: find.byIcon(Codicons.closeSmall),
         ),
       );
       expect(fill(), findsOneWidget);
@@ -771,11 +771,11 @@ void main() {
       );
       Finder inB(IconData icon) =>
           find.descendant(of: tabOf('b'), matching: find.byIcon(icon));
-      expect(inB(Symbols.fiber_manual_record), findsOneWidget);
+      expect(inB(Codicons.circleFilled), findsOneWidget);
       expect(tester.widget<Opacity>(actionsOf('b')).opacity, 1);
       await hover(tester, find.text('Tab b'));
-      expect(inB(Symbols.close_rounded), findsOneWidget);
-      expect(inB(Symbols.fiber_manual_record), findsNothing);
+      expect(inB(Codicons.closeSmall), findsOneWidget);
+      expect(inB(Codicons.circleFilled), findsNothing);
     });
 
     testWidgets('turning Modern UI off returns the base strip', (tester) async {
@@ -945,7 +945,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byKey(const ValueKey('editor-tab-a')),
-          matching: find.byIcon(Symbols.close_rounded),
+          matching: find.byIcon(Codicons.closeSmall),
         ),
       );
       await tester.pump();
@@ -1000,32 +1000,32 @@ void main() {
       );
       // Shown although the tab is inactive and not hovered.
       expect(actionsOpacity(tester, 'b'), 1);
-      expect(inB(Symbols.fiber_manual_record), findsOneWidget);
-      expect(inB(Symbols.close_rounded), findsNothing);
+      expect(inB(Codicons.circleFilled), findsOneWidget);
+      expect(inB(Codicons.closeSmall), findsNothing);
 
       final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await pointer.addPointer(location: Offset.zero);
       addTearDown(pointer.removePointer);
       await pointer.moveTo(tester.getCenter(closeButtonOf('b')));
       await tester.pump();
-      expect(inB(Symbols.close_rounded), findsOneWidget);
-      expect(inB(Symbols.fiber_manual_record), findsNothing);
+      expect(inB(Codicons.closeSmall), findsOneWidget);
+      expect(inB(Codicons.circleFilled), findsNothing);
     });
 
     testWidgets('without a close handler no tab shows a close button', (
       tester,
     ) async {
       await pumpHost(tester, tabs: [_tab('a'), _tab('b', isDirty: true)]);
-      expect(find.byIcon(Symbols.close_rounded), findsNothing);
+      expect(find.byIcon(Codicons.closeSmall), findsNothing);
 
       final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await pointer.addPointer(location: Offset.zero);
       addTearDown(pointer.removePointer);
       await pointer.moveTo(tester.getCenter(closeButtonOf('b')));
       await tester.pump();
-      expect(find.byIcon(Symbols.close_rounded), findsNothing);
+      expect(find.byIcon(Codicons.closeSmall), findsNothing);
       // The unsaved dot is state, not an affordance, so it stays.
-      expect(find.byIcon(Symbols.fiber_manual_record), findsOneWidget);
+      expect(find.byIcon(Codicons.circleFilled), findsOneWidget);
       // A clean tab reserves no action column.
       expect(closeButtonOf('a'), findsNothing);
     });

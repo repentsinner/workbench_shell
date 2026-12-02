@@ -34,7 +34,6 @@ dependencies:
   # HCT. The package is already a transitive dep of `material_ui`, so
   # this adds no real footprint. See SPEC §spec:hct-tonal-resolution.
   material_color_utilities: ^0.13.0
-  material_symbols_icons: ^4.2928.1
   # The Material library, decoupled from the Flutter SDK. Its types are
   # distinct from those of the deprecated `package:flutter/material.dart`,
   # so a host passes `material_ui` `ThemeData` to `applyWorkbenchChrome`.
@@ -48,7 +47,17 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Tests stand in for a host, which supplies its own icons; the shell's
+  # chrome draws Codicons (§spec:chrome-icons).
+  material_symbols_icons: ^4.2928.1
 
 flutter:
   assets:
     - assets/themes/
+  # VS Code's icon font, drawn by the shell's chrome and exposed as
+  # `Codicons`. Declared here so `IconData(fontPackage: 'workbench_shell')`
+  # resolves in a consuming app (§spec:chrome-icons).
+  fonts:
+    - family: codicon
+      fonts:
+        - asset: assets/fonts/codicon.ttf

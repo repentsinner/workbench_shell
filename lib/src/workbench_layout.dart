@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'activity_bar_item.dart';
+import 'codicons.dart';
 import 'layout_constants.dart';
 import 'theming/hover_style.dart';
 import 'workbench_editor_tabs.dart';
@@ -2601,7 +2601,7 @@ class _Sidebar extends StatelessWidget {
         menuChildren: menuChildren,
         builder: (context, controller, child) => IconButton(
           icon: const Icon(
-            Symbols.more_horiz,
+            Codicons.more,
             size: WorkbenchLayoutConstants.iconMd,
           ),
           color: theme.descriptionForeground,

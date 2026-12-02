@@ -123,7 +123,8 @@ Full API documentation is generated from source and published at
 Chrome that is generic to a VS Code-style workbench belongs in
 `workbench_shell`; chrome that encodes a specific product's domain
 stays in the consuming application. The package imports only Flutter,
-`equatable`, `material_color_utilities`, and `material_symbols_icons`;
+`material_ui`, `equatable`, `material_color_utilities`, and `meta`,
+and bundles VS Code's Codicons icon font for its own chrome;
 it carries no BLoCs, domain types, or business logic.
 
 See [SPEC.md](SPEC.md) for scope, boundary, theming contract, and

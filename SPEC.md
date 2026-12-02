@@ -105,10 +105,11 @@ composition satisfy this test.
 
 **Dependency footprint**: `lib/` imports only Flutter, `material_ui`
 (the Material library, published apart from the Flutter SDK), `equatable`,
-`material_color_utilities`, `material_symbols_icons`, and `meta`
+`material_color_utilities`, and `meta`
 (Dart's `@internal` annotation, already a Flutter transitive dep — used
 to keep the container-only `WorkbenchViewPane.inContainer` seam off the
-public API, §spec:view-stack). No file under `lib/` imports a host- or
+public API, §spec:view-stack). Chrome glyphs come from a bundled font
+asset rather than an icon package (§spec:chrome-icons). No file under `lib/` imports a host- or
 domain-specific package; consuming applications can enforce an
 equivalent import boundary with a lint gate of their own.
 
@@ -920,9 +921,8 @@ host extras are the optional, canon-aligned extension.
 defines. Because this surface is never the macOS system menu bar, the
 `PlatformMenuItem` checkmark limitation (§spec:menu-model's "✓ "
 degradation) does not apply: the Views checkboxes draw native check state on
-every platform. The `⋯` glyph comes from `material_symbols_icons`
-(`more_horiz`), the icon-source precedent §spec:section-disclosure sets for
-shell chrome.
+every platform. The `⋯` glyph is the codicon `more`, the glyph VS Code's
+`toolBarMore` resolves to (§spec:chrome-icons).
 
 **Why this is chrome, not a form control**: the overflow button, the popup,
 and the Views toggles are shell-owned canonical chrome — the shell renders
@@ -1091,8 +1091,8 @@ action runs it and does not toggle the pane, matching VS Code, whose
 header toolbar stops the toggle from firing.
 
 **Canonical rendering**: the chevron leads the collapsible header (twisty
-→ title → metadata → actions), drawn from `material_symbols_icons` with
-orientation reflecting state. The twisty's space is reserved even when a
+→ title → metadata → actions), drawn as the codicons `chevron-down` and
+`chevron-right` (§spec:chrome-icons) with orientation reflecting state. The twisty's space is reserved even when a
 pane is non-collapsible — VS Code always renders the twisty container, so
 a non-collapsible pane shows no chevron but keeps the indent and its title
 aligns with the collapsible panes' titles rather than re-justifying into
@@ -2672,7 +2672,7 @@ from a design rather than a blank page.
 
 **Why the shell cannot ship it turnkey**: §spec:capability-boundary
 fixes `lib/`'s dependency footprint at Flutter, `material_ui`,
-`equatable`, `material_color_utilities`, and `material_symbols_icons`. Frame
+`equatable`, `material_color_utilities`, and `meta`. Frame
 takeover needs a desktop window plugin (e.g. `window_manager`),
 `main()` initialization before `runApp`, and native runner edits
 (`MainFlutterWindow.swift`, `main.cpp`, `my_application.cc`) — all
@@ -3175,6 +3175,69 @@ consumer-equivalent default and the canonically correct one.
   and the structural primitives paint with the same chrome family
   — host content composed against `theme.bodyText` /
   `theme.sectionTitle` matches the package's internal chrome.
+
+### Chrome Icons §spec:chrome-icons
+
+*Status: complete*
+
+The shell draws its own chrome glyphs with Codicons, the icon font VS
+Code's workbench draws with. The font is `codicon.ttf` from the
+`@vscode/codicons` release that VS Code 1.148.0 pins in its root
+[`package.json`](https://github.com/microsoft/vscode/blob/1.148.0/package.json),
+version 0.0.46-51. It ships as a font asset under `assets/fonts/`, declared
+in the package's `pubspec.yaml` so that an `IconData` naming the
+`workbench_shell` font package resolves in a consuming application. The
+font is licensed CC-BY-4.0, so its licence text and attribution ship beside
+it in `assets/fonts/LICENSES`.
+
+**Why Codicons rather than a general icon set**: the chrome is canon
+(§spec:capability-boundary), and a glyph is part of a surface's canon as
+much as its size and colour. A Material Symbols close or chevron sits on a
+different grid with a different stroke weight than the glyph VS Code draws
+at the same surface, so a layout that matches upstream to the pixel still
+reads as another product. Drawing the upstream glyph closes that gap at no
+dependency cost, because a font asset adds no package to the footprint.
+
+**Public surface**: `Codicons` exposes one const `IconData` per codicon
+name, the camelCase form of the kebab-case name, aliases included.
+`tool/generate_codicons.dart` generates it from the same package's
+`mapping.json` and copies the font beside it; the generated file records
+the version it was read from and is not edited by hand. A host may draw
+generic icons from it.
+
+**Host icons remain `IconData`**: every host-supplied icon slot
+(activity-bar items, status-bar items, editor-tab icons, view actions) takes
+plain `IconData`. The shell shall not require a host to draw with
+Codicons; a host draws its app-specific icons from whatever font it ships.
+
+**Glyph per surface**: each chrome surface takes the codicon VS Code draws
+at the same surface.
+
+| Surface | Codicon | VS Code source (1.148.0) |
+|---|---|---|
+| Editor tab close | `close-small` | [`editorActions.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/editorActions.ts) — `CloseEditorTabAction` |
+| Editor tab dirty indicator | `circle-filled` | [`multieditortabscontrol.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/media/multieditortabscontrol.css) — `.tab.dirty > .tab-actions .action-label:not(:hover)::before` |
+| Panel close | `close` | [`panelActions.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/panel/panelActions.ts) — `panel-close` |
+| View pane twisty | `chevron-down` / `chevron-right` | [`viewPane.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/views/viewPane.ts) — `view-pane-container-expanded` / `-collapsed` |
+| View container `⋯` overflow | `more` | [`toolbar.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/toolbar/toolbar.ts) — `Codicon.toolBarMore`, which [`codicons.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/common/codicons.ts) maps to `more` |
+| Split button disclosure | `chevron-down` | [`button.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/button/button.ts) — `Codicon.dropDownButton`, code point `0xeab4` in `codicons.ts` |
+| Notification severity | `error` / `warning` / `info` | [`notificationsViewer.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsViewer.ts) — `toSeverityIcon` |
+| Notification dismiss | `close` | [`notificationsActions.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsActions.ts) — `notifications-clear` |
+| Notification Clear All | `clear-all` | same file — `notifications-clear-all` |
+| Notification summary caret | `chevron-down` / `chevron-up` | same file — the expand and collapse icons |
+| Status bar problems item | `error` / `warning` / `info` | [`markers.contribution.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/markers/browser/markers.contribution.ts) — `$(error)`, `$(warning)`, `$(info)` |
+
+Three surfaces have no upstream peer and take the nearest codicon: the
+view pane info tooltip draws `info`, a success notification draws `pass`,
+and a progress notification draws `sync`. VS Code has no success severity,
+and its progress notifications show their severity's glyph.
+
+**Size**: a codicon renders at 16px, the `codicon.css` default, so chrome
+glyphs take `iconMd`. The notification severity glyph takes
+`iconNotificationSeverity` (18px), the one override VS Code applies
+(§spec:layout-constants-canon). Status-bar glyphs take `iconStatusBar`, the
+size host status-bar icons share, so a problems glyph and a host glyph in the
+same bar line up.
 
 ### Editor-derived Surfaces §spec:editor-derived-surfaces
 
@@ -3836,6 +3899,7 @@ and makes a stale row visible on inspection.
 | `panelDefaultHeightRatio` | 1/3 | [`layout.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/layout.ts) — `PANEL_SIZE.defaultValue = … mainContainerDimension.height / 3` for a bottom panel | 1.148.0 |
 | `editorMinHeight` | 70 | [`editor.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/editor.ts) — `DEFAULT_EDITOR_MIN_DIMENSIONS = new Dimension(220, 70)` | 1.148.0 |
 | `notificationCardWidth` | 450 | [`notificationsToasts.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/notifications/notificationsToasts.ts) — `private static readonly MAX_WIDTH = 450` | 1.138.0 |
+| `iconNotificationSeverity` | 18 | [`notificationsList.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/media/notificationsList.css) — `.notification-list-item-icon { font-size: 18px }`, the one codicon the workbench draws above the 16px default | 1.148.0 |
 
 **Constants without a VS Code peer.** Some
 `WorkbenchLayoutConstants` slots intentionally diverge because

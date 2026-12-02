@@ -479,7 +479,7 @@ void main() {
         // Two views → two collapsible panes, each header uppercased.
         expect(find.text('Open Editors'), findsOneWidget);
         expect(find.text('Outline'), findsOneWidget);
-        expect(find.byIcon(Symbols.expand_more_rounded), findsNWidgets(2));
+        expect(find.byIcon(Codicons.chevronDown), findsNWidgets(2));
         expect(find.text('editors-body'), findsOneWidget);
       },
     );
@@ -1861,7 +1861,7 @@ void main() {
       );
 
       // One overflow button (the secondary's), right of the tabs.
-      final overflow = find.byIcon(Symbols.more_horiz);
+      final overflow = find.byIcon(Codicons.more);
       expect(overflow, findsOneWidget);
       expect(
         tester.getCenter(overflow).dx,
@@ -2326,7 +2326,7 @@ void main() {
       await tester.pumpWidget(_buildApp(containerBuilder: multiSpec));
 
       expect(find.byKey(const ValueKey('title-action')), findsOneWidget);
-      expect(find.byIcon(Symbols.more_horiz), findsOneWidget);
+      expect(find.byIcon(Codicons.more), findsOneWidget);
     });
 
     // §spec:hover-canon: the `⋯` button paints `toolbar.hoverBackground`
@@ -2335,7 +2335,7 @@ void main() {
     testWidgets('overflow button hovers to toolbar.hoverBackground with no '
         'state layer', (tester) async {
       await tester.pumpWidget(_buildApp(containerBuilder: multiSpec));
-      final overflow = find.widgetWithIcon(IconButton, Symbols.more_horiz);
+      final overflow = find.widgetWithIcon(IconButton, Codicons.more);
       final style = tester.widget<IconButton>(overflow).style;
       const hovered = {WidgetState.hovered};
       expect(
@@ -2367,7 +2367,7 @@ void main() {
         ),
       );
 
-      await tester.tap(find.byIcon(Symbols.more_horiz));
+      await tester.tap(find.byIcon(Codicons.more));
       await tester.pumpAndSettle();
 
       final panel = popupPanelOf(tester, 'Extra Action');
@@ -2383,7 +2383,7 @@ void main() {
     ) async {
       await tester.pumpWidget(_buildApp(containerBuilder: multiSpec));
 
-      await tester.tap(find.byIcon(Symbols.more_horiz));
+      await tester.tap(find.byIcon(Codicons.more));
       await tester.pumpAndSettle();
 
       // Root popup: shell-built Views submenu + host overflow entry.
@@ -2417,7 +2417,7 @@ void main() {
       // All three pane headers present initially.
       expect(find.text('Beta'), findsOneWidget);
 
-      await tester.tap(find.byIcon(Symbols.more_horiz));
+      await tester.tap(find.byIcon(Codicons.more));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Views'));
       await tester.pumpAndSettle();
@@ -2428,7 +2428,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Close the popup, switch to Search and back to Explorer.
-      await tester.tap(find.byIcon(Symbols.more_horiz));
+      await tester.tap(find.byIcon(Codicons.more));
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Symbols.search_rounded));
       await tester.pumpAndSettle();
@@ -2467,7 +2467,7 @@ void main() {
 
       await tester.pumpWidget(_buildApp(containerBuilder: flatSpec));
 
-      await tester.tap(find.byIcon(Symbols.more_horiz));
+      await tester.tap(find.byIcon(Codicons.more));
       await tester.pumpAndSettle();
 
       // No `Views` wrapper — the toggles are reachable directly. Matched on
@@ -2514,7 +2514,7 @@ void main() {
       // Header shows the title in the host's own casing.
       expect(find.text('workbench_shell'), findsOneWidget);
 
-      await tester.tap(find.byIcon(Symbols.more_horiz));
+      await tester.tap(find.byIcon(Codicons.more));
       await tester.pumpAndSettle();
 
       // The toggle reads the menuLabel, not the header title.
@@ -2645,7 +2645,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Open the container title's ⋯ overflow and toggle Outline off.
-      await tester.tap(find.byIcon(Symbols.more_horiz));
+      await tester.tap(find.byIcon(Codicons.more));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(CheckboxMenuButton, 'Outline'));
       await tester.pumpAndSettle();
@@ -2844,7 +2844,7 @@ void main() {
       // zeroes the last action's margin.
       final overflow = tester.getRect(
         find.ancestor(
-          of: find.byIcon(Symbols.more_horiz),
+          of: find.byIcon(Codicons.more),
           matching: find.byType(IconButton),
         ),
       );

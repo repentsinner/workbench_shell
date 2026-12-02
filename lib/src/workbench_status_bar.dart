@@ -1,6 +1,6 @@
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'codicons.dart';
 import 'layout_constants.dart';
 import 'workbench_surface_treatment.dart';
 import 'workbench_theme.dart';
@@ -186,15 +186,15 @@ class WorkbenchStatusBarProblemsItem extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _StatusBarLabel(icon: Symbols.error_rounded, label: '$errorCount'),
+          _StatusBarLabel(icon: Codicons.error, label: '$errorCount'),
           const SizedBox(width: WorkbenchLayoutConstants.spacingSize80),
           _StatusBarLabel(
-            icon: Symbols.warning_rounded,
+            icon: Codicons.warning,
             label: '$warningCount',
           ),
           if (infoCount > 0) ...[
             const SizedBox(width: WorkbenchLayoutConstants.spacingSize80),
-            _StatusBarLabel(icon: Symbols.info_rounded, label: '$infoCount'),
+            _StatusBarLabel(icon: Codicons.info, label: '$infoCount'),
           ],
         ],
       ),

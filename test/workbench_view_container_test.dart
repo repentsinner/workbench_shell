@@ -1,7 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench_shell/workbench_shell.dart';
 
@@ -157,7 +156,7 @@ void main() {
       );
 
       // Both expanded → two downward chevrons.
-      expect(find.byIcon(Symbols.expand_more_rounded), findsNWidgets(2));
+      expect(find.byIcon(Codicons.chevronDown), findsNWidgets(2));
     });
 
     testWidgets('collapsing a pane hides its body; collapsed pane is header-height', (
@@ -230,8 +229,8 @@ void main() {
       // Header visible, body shown, no chevron.
       expect(find.text('Solo'), findsOneWidget);
       expect(find.text('body-solo'), findsOneWidget);
-      expect(find.byIcon(Symbols.expand_more_rounded), findsNothing);
-      expect(find.byIcon(Symbols.chevron_right_rounded), findsNothing);
+      expect(find.byIcon(Codicons.chevronDown), findsNothing);
+      expect(find.byIcon(Codicons.chevronRight), findsNothing);
     });
 
     testWidgets('single view, mergeSingleView true: merged, no pane header', (
@@ -2236,8 +2235,8 @@ void main() {
 
       expect(find.text('Alpha'), findsOneWidget);
       // A lone visible pane shows no chevron (non-collapsible).
-      expect(find.byIcon(Symbols.expand_more_rounded), findsNothing);
-      expect(find.byIcon(Symbols.chevron_right_rounded), findsNothing);
+      expect(find.byIcon(Codicons.chevronDown), findsNothing);
+      expect(find.byIcon(Codicons.chevronRight), findsNothing);
     });
 
     testWidgets('hiding all views yields an empty stack', (tester) async {

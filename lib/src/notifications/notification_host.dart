@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/scheduler.dart';
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../codicons.dart';
 import '../layout_constants.dart';
 import '../workbench_surface_treatment.dart';
 import '../workbench_theme.dart';
@@ -466,8 +466,8 @@ class _ClearAllControl extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  Symbols.clear_all_rounded,
-                  size: WorkbenchLayoutConstants.iconSm,
+                  Codicons.clearAll,
+                  size: WorkbenchLayoutConstants.iconMd,
                   color: theme.notificationCloseForeground,
                 ),
                 const SizedBox(width: WorkbenchLayoutConstants.spacingSize40),
@@ -508,8 +508,8 @@ class _SummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final caret = expanded
-        ? Symbols.expand_less_rounded
-        : Symbols.expand_more_rounded;
+        ? Codicons.chevronUp
+        : Codicons.chevronDown;
     // The summary card is a card surface, and the header's ink response covers
     // its top corners — so both follow the card tier, or the ripple would cut
     // the corner the card rounds (§spec:modern-ui-surfaces).
@@ -626,18 +626,18 @@ class _NotificationCard extends StatelessWidget {
   IconData _iconFor(NotificationSeverity severity) {
     switch (severity) {
       case NotificationSeverity.info:
-        return Symbols.info_rounded;
+        return Codicons.info;
       case NotificationSeverity.success:
-        return Symbols.check_circle_rounded;
+        return Codicons.pass;
       case NotificationSeverity.warning:
-        return Symbols.warning_rounded;
+        return Codicons.warning;
       case NotificationSeverity.error:
-        return Symbols.error_rounded;
+        return Codicons.error;
       case NotificationSeverity.progress:
         // Progress cards render the indicator (determinate bar or
         // indeterminate spinner) inside the card body; the header
         // icon doubles as a "working" affordance.
-        return Symbols.sync_rounded;
+        return Codicons.sync;
     }
   }
 
@@ -699,7 +699,8 @@ class _NotificationCard extends StatelessWidget {
                               Icon(
                                 _iconFor(notification.severity),
                                 color: severityColor,
-                                size: WorkbenchLayoutConstants.iconMd,
+                                size: WorkbenchLayoutConstants
+                                    .iconNotificationSeverity,
                               ),
                               const SizedBox(
                                 width: WorkbenchLayoutConstants.spacingSize80,
@@ -816,8 +817,8 @@ class _CloseButton extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(WorkbenchLayoutConstants.spacingSize20),
           child: Icon(
-            Symbols.close_rounded,
-            size: WorkbenchLayoutConstants.iconSm,
+            Codicons.close,
+            size: WorkbenchLayoutConstants.iconMd,
             color: color,
             semanticLabel: 'Dismiss notification',
           ),

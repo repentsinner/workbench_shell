@@ -1,7 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench_shell/src/connected_tab_indicator.dart';
 import 'package:workbench_shell/src/workbench_surface_treatment.dart';
@@ -227,7 +226,7 @@ void main() {
       );
       await tester.pump();
 
-      await tester.tap(find.byIcon(Symbols.close_rounded));
+      await tester.tap(find.byIcon(Codicons.close));
       await tester.pump();
       expect(toggled, 1);
     });
@@ -247,7 +246,7 @@ void main() {
         ),
       );
       await tester.pump();
-      final close = find.widgetWithIcon(IconButton, Symbols.close_rounded);
+      final close = find.widgetWithIcon(IconButton, Codicons.close);
       final style = tester.widget<IconButton>(close).style;
       const hovered = {WidgetState.hovered};
       expect(
