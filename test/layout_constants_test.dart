@@ -109,6 +109,11 @@ void main() {
         expect(WorkbenchLayoutConstants.panelTabStripHeight, 35.0);
       });
 
+      test('contextMenuPointerAnchorSize matches contextview.ts '
+          'getAnchorRect (2px)', () {
+        expect(WorkbenchLayoutConstants.contextMenuPointerAnchorSize, 2.0);
+      });
+
       test('sidebarHeadingHeight shares the 35px .part > .title container', () {
         expect(
           WorkbenchLayoutConstants.sidebarHeadingHeight,

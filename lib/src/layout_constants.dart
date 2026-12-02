@@ -726,6 +726,14 @@ class WorkbenchLayoutConstants {
   /// `4px 0`, so the first and last rows clear the panel's rounded corners.
   static const double menuPanelVerticalPadding = spacingSize40;
 
+  /// The block a pointer-opened context menu treats the pointer as
+  /// (§spec:context-menus). VS Code's
+  /// [`contextview.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/contextview/contextview.ts)
+  /// `getAnchorRect` sizes a mouse anchor `width: 2, height: 2`, so the menu
+  /// opens just below the pointer and the row under it is not chosen on
+  /// release.
+  static const double contextMenuPointerAnchorSize = 2;
+
   /// 300px — welcome-view button width cap (§spec:structural-primitives).
   /// VS Code's `welcomeView.css` caps `.monaco-button` at `max-width: 300px`;
   /// a welcome button stretches full width in a narrow pane and centers at
