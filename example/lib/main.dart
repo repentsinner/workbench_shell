@@ -1274,7 +1274,7 @@ class _NotificationsDemoController {
   void _showOverflowMix() {
     service.show(
       severity: NotificationSeverity.warning,
-      message: 'Persistent warning — stays in the visible stack',
+      message: 'Warning — times out after 12 s',
     );
     for (var i = 0; i < 5; i++) {
       _show(NotificationSeverity.info, 'Burst info');
@@ -1351,9 +1351,10 @@ class _NotificationTriggers extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Cards anchor bottom-right. Info self-dismisses after 6 s; '
-            'warning and error persist until dismissed. '
-            'Hover or backgrounding the window pauses the timer.',
+            'Toasts anchor bottom-right, at most three, newest on top. They '
+            'leave after 10 s (info), 12 s (warning) or 15 s (error); the '
+            'notification stays. '
+            'Hover, focus or an unfocused window holds a toast.',
             style: theme.bodyText.copyWith(color: theme.descriptionForeground),
           ),
           const SizedBox(height: WorkbenchLayoutConstants.spacingSize160),
@@ -1377,7 +1378,7 @@ class _NotificationTriggers extends StatelessWidget {
             onTap: () => controller._showBurst(3, NotificationSeverity.info),
           ),
           _DemoButton(
-            label: 'Burst: 7 info (overflow)',
+            label: 'Burst: 7 info (rate limit)',
             onTap: () => controller._showBurst(7, NotificationSeverity.info),
           ),
           _DemoButton(

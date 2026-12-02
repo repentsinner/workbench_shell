@@ -22,6 +22,9 @@ const Duration _tapHold = Duration(milliseconds: 80);
 /// Pointer id for synthesized events, clear of ids real devices use.
 const int _tourPointer = 9000;
 
+/// The semantic label of a notification toast's close button.
+const String _toastCloseLabel = 'Dismiss notification';
+
 /// The color themes the tour shows, in order. The cycle ends on the theme
 /// it starts from, so a recording of one cycle loops cleanly.
 const List<({String filename, Brightness brightness})> _tourThemes = [
@@ -103,9 +106,9 @@ class _TourState extends State<Tour> {
       await _sleep(_beat);
 
       // Notifications: collapsing the Progress view pane gives the
-      // Severities pane its room. A warning persists and counts in the
-      // status bar's Problems item, an info card stacks above it, and the
-      // stack's Clear All dismisses both.
+      // Severities pane its room. A warning counts in the status bar's
+      // Problems item, an info toast stacks above it, and each toast's close
+      // button closes its notification.
       await _tapIcon(Symbols.notifications_rounded);
       await _sleep(_beat);
       await _tapText('Progress');
@@ -114,7 +117,9 @@ class _TourState extends State<Tour> {
       await _sleep(_beat);
       await _tapText('Info');
       await _sleep(_dwell);
-      await _tapText('Clear All');
+      await _tapToastClose();
+      await _sleep(_beat);
+      await _tapToastClose();
       await _sleep(_beat);
       await _tapText('Progress');
       await _sleep(_beat);
@@ -198,6 +203,11 @@ class _TourState extends State<Tour> {
 
   Future<void> _tapText(String text) =>
       _tapWhere((widget) => widget is Text && widget.data == text);
+
+  /// Taps the close button of the topmost notification toast.
+  Future<void> _tapToastClose() => _tapWhere(
+    (widget) => widget is Icon && widget.semanticLabel == _toastCloseLabel,
+  );
 
   /// Taps the center of the first on-screen widget that satisfies [matches].
   /// A widget counts as on screen when a hit test at its center reaches it,

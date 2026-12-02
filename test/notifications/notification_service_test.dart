@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workbench_shell/workbench_shell.dart';
 
 void main() {
+  centerAndAdditionTests();
+
   group('NotificationService.show', () {
     test('adds a notification and notifies listeners', () {
       final service = NotificationService();
@@ -331,6 +333,53 @@ void main() {
       expect(NotificationSeverity.success.persists, isFalse);
       expect(NotificationSeverity.warning.persists, isTrue);
       expect(NotificationSeverity.error.persists, isTrue);
+    });
+  });
+}
+
+void centerAndAdditionTests() {
+  group('NotificationService center visibility', () {
+    test('starts hidden; show and hide notify on change only', () {
+      final service = NotificationService();
+      var notifications = 0;
+      service.addListener(() => notifications++);
+      expect(service.isCenterVisible, isFalse);
+
+      service.showCenter();
+      expect(service.isCenterVisible, isTrue);
+      service.showCenter();
+      expect(notifications, 1);
+
+      service.hideCenter();
+      expect(service.isCenterVisible, isFalse);
+      expect(notifications, 2);
+    });
+  });
+
+  group('NotificationService.onNotificationAdded', () {
+    test('fires synchronously for show and showProgress, before listeners', () {
+      final service = NotificationService();
+      final events = <String>[];
+      service.onNotificationAdded.listen(
+        (WorkbenchNotification n) => events.add('add ${n.message}'),
+      );
+      service.addListener(() => events.add('changed'));
+
+      service.show(severity: NotificationSeverity.info, message: 'A');
+      service.showProgress(message: 'P');
+
+      expect(events, ['add A', 'changed', 'add P', 'changed']);
+    });
+
+    test('does not fire for updates or dismissals', () {
+      final service = NotificationService();
+      final controller = service.showProgress(message: 'P');
+      var added = 0;
+      service.onNotificationAdded.listen((_) => added++);
+      controller.report(progress: 0.5);
+      controller.complete();
+      service.dismiss(controller.id);
+      expect(added, 0);
     });
   });
 }

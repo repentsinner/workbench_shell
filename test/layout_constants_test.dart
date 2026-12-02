@@ -100,6 +100,47 @@ void main() {
         expect(WorkbenchLayoutConstants.notificationCardWidth, 450.0);
       });
 
+      test('toast lifecycle matches notificationsToasts.ts', () {
+        expect(WorkbenchLayoutConstants.notificationToastsMaxVisible, 3);
+        expect(
+          WorkbenchLayoutConstants.notificationToastsSpamInterval,
+          const Duration(milliseconds: 800),
+        );
+        expect(
+          WorkbenchLayoutConstants.notificationToastsStackHeightRatio,
+          0.618,
+        );
+        expect(
+          WorkbenchLayoutConstants.notificationToastsHorizontalPadding,
+          8.0,
+        );
+        expect(WorkbenchLayoutConstants.notificationToastsVerticalPadding, 12.0);
+        expect(
+          WorkbenchLayoutConstants.notificationToastTimeoutInfo,
+          const Duration(seconds: 10),
+        );
+        expect(
+          WorkbenchLayoutConstants.notificationToastTimeoutWarning,
+          const Duration(seconds: 12),
+        );
+        expect(
+          WorkbenchLayoutConstants.notificationToastTimeoutError,
+          const Duration(seconds: 15),
+        );
+        expect(
+          WorkbenchLayoutConstants.notificationToastAnimationDuration,
+          const Duration(milliseconds: 300),
+        );
+      });
+
+      test('toast insets match notificationsToasts.css and '
+          'notificationsDialogs.css', () {
+        expect(WorkbenchLayoutConstants.notificationToastInset, 7.0);
+        expect(WorkbenchLayoutConstants.notificationToastGap, 8.0);
+        expect(WorkbenchLayoutConstants.modernNotificationToastInset, 8.0);
+        expect(WorkbenchLayoutConstants.modernNotificationToastGap, 4.0);
+      });
+
       test('viewPaneHeaderHeight matches paneHeaders.css --pane-header-size '
           '(28px)', () {
         expect(WorkbenchLayoutConstants.viewPaneHeaderHeight, 28.0);

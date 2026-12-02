@@ -1,6 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
-import 'package:flutter/scheduler.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../codicons.dart';
@@ -11,39 +12,36 @@ import 'notification.dart';
 import 'notification_service.dart';
 
 /// The corner-radius ladder's 4px tier, as a `BorderRadius`. Every notification
-/// *control* — the action buttons, the close button, the Clear All affordance —
-/// takes this tier under both treatments (§spec:design-size-ladders). The card
-/// surfaces themselves do not: they read
-/// `WorkbenchSurfaceTreatment.notificationSurfaceRadius`, which is this tier off
-/// the treatment and the card tier under it (§spec:modern-ui-surfaces).
+/// *control* — the action buttons and the close button — takes this tier under
+/// both treatments (§spec:design-size-ladders). The card surface does not: it
+/// reads `WorkbenchSurfaceTreatment.notificationSurfaceRadius`, which is this
+/// tier off the treatment and the card tier under it
+/// (§spec:modern-ui-surfaces).
 const BorderRadius _smallRadius = WorkbenchLayoutConstants.controlsRadius;
 
-/// Overlay anchored to the bottom-right of the workbench that
-/// renders the stacked toast cards owned by [NotificationService].
+/// Overlay anchored to the bottom-right of the workbench that shows new
+/// notifications from [NotificationService] as toasts.
 ///
 /// Hosts mount this widget once inside `WorkbenchLayout` (typically
 /// wrapped around the editor or layout so it covers the workbench
-/// surfaces). The widget subscribes to [service] and rebuilds on
-/// change.
+/// surfaces). A toast is a transient view of one notification: when it
+/// times out it leaves the screen and the notification stays in the
+/// service, for the center. VS Code's `notificationsToasts.ts` defines the
+/// behaviour (SPEC §spec:notification-toasts):
 ///
-/// Behaviour summary (SPEC §spec:notification-center):
-///
-/// - Cards render newest on top. Silent notifications render no card.
-/// - Other cards auto-dismiss after 6 s of uninterrupted
-///   non-hover, window-focused time. Hovering pauses the timer; the
-///   window losing focus pauses it (`AppLifecycleState.inactive` or
-///   `paused`); resuming focus / leaving the hover resumes it from
-///   the remaining duration.
-/// - Sticky notifications (`WorkbenchNotification.isSticky`), warnings
-///   and errors persist until dismissed. A timed-out card closes its
-///   notification, so a warning or error that timed out would be lost.
-/// - When two or more cards are present, a "Clear All" control
-///   appears above the stack.
-/// - When more than [WorkbenchLayoutConstants.notificationMaxVisible]
-///   cards would render simultaneously, the oldest transient
-///   cards collapse into a "+N more" summary card occupying the top
-///   slot. Tapping the summary expands the hidden cards into a
-///   scrollable list. Persistent cards fill the visible slots first.
+/// - Each added notification toasts unless it is silent or the center is
+///   open. At most three toasts arrive per 800ms; later arrivals go to the
+///   center only.
+/// - At most three toasts are visible, newest on top, and a stack takes at
+///   most 0.618 of the available height. A toast pushed off screen comes
+///   back when a newer one leaves.
+/// - A toast times out after 10s (info), 12s (warning) or 15s (error).
+///   When the timer fires, the toast stays if it is sticky, hovered or
+///   focused, and re-arms; while the window is unfocused it waits for focus
+///   and then re-arms.
+/// - The close button closes the notification. Opening the center removes
+///   every toast.
+/// - A toast slides up and fades in over 300ms, ease-out.
 class NotificationHost extends StatefulWidget {
   /// Service whose notifications this host renders.
   final NotificationService service;
@@ -52,12 +50,13 @@ class NotificationHost extends StatefulWidget {
   /// Typically the workbench layout itself.
   final Widget? child;
 
-  /// Pixels reserved at the bottom edge before the card stack begins.
+  /// Pixels reserved at the bottom edge before the toast stack begins.
   /// Callers that wrap the host around content containing a status bar
   /// (e.g. a workbench layout) should pass the status bar's height so
-  /// cards float above it instead of occluding it. Stacks with the
-  /// standard [WorkbenchLayoutConstants.notificationStackInset] applied
-  /// on top of this reservation.
+  /// toasts float above it instead of occluding it. The toast inset
+  /// ([WorkbenchLayoutConstants.notificationToastInset], or
+  /// [WorkbenchLayoutConstants.modernNotificationToastInset] under Modern
+  /// UI) applies on top of this reservation.
   final double bottomInset;
 
   const NotificationHost({
@@ -71,17 +70,46 @@ class NotificationHost extends StatefulWidget {
   State<NotificationHost> createState() => _NotificationHostState();
 }
 
-class _NotificationHostState extends State<NotificationHost>
-    with WidgetsBindingObserver {
-  /// Per-notification timer state. Keyed by notification id.
-  final Map<Object, _AutoDismissTimer> _timers = {};
+/// One toast on screen: the notification it shows, its slide-in, its
+/// timeout and the pointer and focus state the timeout consults.
+class _Toast {
+  _Toast({required this.id, required this.animation});
 
-  /// Whether the host window is currently focused. Drives the
-  /// window-focus pause behaviour for auto-dismiss timers.
+  final Object id;
+  final AnimationController animation;
+  final FocusNode focusNode = FocusNode(debugLabel: 'notification toast');
+  Timer? timer;
+  bool hovered = false;
+
+  /// Whether the timeout fired while the window was unfocused, so it
+  /// re-arms when focus returns.
+  bool awaitingWindowFocus = false;
+
+  void dispose() {
+    timer?.cancel();
+    animation.dispose();
+    focusNode.dispose();
+  }
+}
+
+class _NotificationHostState extends State<NotificationHost>
+    with WidgetsBindingObserver, TickerProviderStateMixin {
+  /// Toasts, newest first.
+  final List<_Toast> _toasts = <_Toast>[];
+
+  StreamSubscription<WorkbenchNotification>? _additions;
+
+  /// Whether the host window is focused. A timeout that fires while it is
+  /// not waits for focus to return.
   bool _windowFocused = true;
 
-  /// Whether the +N more summary is expanded.
-  bool _summaryExpanded = false;
+  /// Arrivals counted in the running spam-protection window, and the timer
+  /// that closes the window (VS Code's `IntervalCounter`).
+  int _recentArrivals = 0;
+  Timer? _spamWindow;
+
+  /// Whether the notifications present at mount have been offered a toast.
+  bool _seeded = false;
 
   @override
   void initState() {
@@ -90,32 +118,34 @@ class _NotificationHostState extends State<NotificationHost>
     _windowFocused = _isFocusedLifecycle(
       WidgetsBinding.instance.lifecycleState,
     );
-    widget.service.addListener(_handleServiceChanged);
-    _syncTimers();
+    _subscribe(widget.service);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_seeded) return;
+    _seeded = true;
+    _seedToasts();
   }
 
   @override
   void didUpdateWidget(covariant NotificationHost oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.service != widget.service) {
-      oldWidget.service.removeListener(_handleServiceChanged);
-      widget.service.addListener(_handleServiceChanged);
-      for (final timer in _timers.values) {
-        timer.dispose();
-      }
-      _timers.clear();
-      _syncTimers();
+      _unsubscribe(oldWidget.service);
+      _removeAllToasts();
+      _subscribe(widget.service);
+      _seedToasts();
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    widget.service.removeListener(_handleServiceChanged);
-    for (final timer in _timers.values) {
-      timer.dispose();
-    }
-    _timers.clear();
+    _unsubscribe(widget.service);
+    _removeAllToasts();
+    _spamWindow?.cancel();
     super.dispose();
   }
 
@@ -124,8 +154,11 @@ class _NotificationHostState extends State<NotificationHost>
     final focused = _isFocusedLifecycle(state);
     if (focused == _windowFocused) return;
     _windowFocused = focused;
-    for (final timer in _timers.values) {
-      timer.windowFocused = focused;
+    if (!focused) return;
+    for (final toast in _toasts) {
+      if (!toast.awaitingWindowFocus) continue;
+      toast.awaitingWindowFocus = false;
+      _arm(toast);
     }
   }
 
@@ -138,349 +171,229 @@ class _NotificationHostState extends State<NotificationHost>
     return state == AppLifecycleState.resumed;
   }
 
-  void _handleServiceChanged() {
-    setState(() {
-      _syncTimers();
-      if (widget.service.notifications.isEmpty) {
-        _summaryExpanded = false;
-      }
-    });
+  void _subscribe(NotificationService service) {
+    service.addListener(_handleServiceChanged);
+    _additions = service.onNotificationAdded.listen(_handleAdded);
   }
 
-  /// The notifications eligible for a card: every one but the silent.
-  Iterable<WorkbenchNotification> get _toastable => widget.service
-      .notifications
-      .where((n) => n.priority != NotificationPriority.silent);
+  void _unsubscribe(NotificationService service) {
+    service.removeListener(_handleServiceChanged);
+    _additions?.cancel();
+    _additions = null;
+  }
 
-  /// Whether [n]'s card stays until dismissed: it is sticky, or a warning
-  /// or error, whose timeout would otherwise close it for good.
-  static bool _persists(WorkbenchNotification n) =>
-      // ignore: deprecated_member_use_from_same_package
-      n.isSticky || n.severity.persists;
-
-  /// Reconcile [_timers] with the current notification set. Transient
-  /// notifications get a timer; persistent and removed notifications drop
-  /// theirs.
-  void _syncTimers() {
-    final liveIds = <Object>{};
-    for (final notification in _toastable) {
-      if (_persists(notification)) continue;
-      liveIds.add(notification.id);
-      _timers.putIfAbsent(notification.id, () {
-        final timer = _AutoDismissTimer(
-          duration: WorkbenchLayoutConstants.notificationAutoDismissDuration,
-          onExpired: () => widget.service.dismiss(notification.id),
-        );
-        timer.windowFocused = _windowFocused;
-        timer.start();
-        return timer;
-      });
-    }
-    final stale = _timers.keys.where((id) => !liveIds.contains(id)).toList();
-    for (final id in stale) {
-      _timers.remove(id)?.dispose();
+  /// Offer a toast to every notification already in the service, oldest
+  /// first so the newest lands on top.
+  void _seedToasts() {
+    for (final notification in widget.service.notifications.reversed) {
+      _handleAdded(notification);
     }
   }
 
-  void _setHovered(Object id, bool hovered) {
-    final timer = _timers[id];
-    if (timer == null) return;
-    timer.hovered = hovered;
-  }
-
-  /// Partition the notification list into visible and overflow
-  /// newest first: persistent cards fill the visible slots first; the
-  /// oldest transient cards overflow into the summary.
-  _PartitionedNotifications _partition(List<WorkbenchNotification> all) {
-    final budget = WorkbenchLayoutConstants.notificationMaxVisible;
-    if (all.length <= budget) {
-      return _PartitionedNotifications(visible: all, overflow: const []);
-    }
-    // Walk newest-first, keeping every persistent card and as many
-    // transient cards as fit in the remaining slots. Everything
-    // dropped becomes overflow.
-    final kept = <WorkbenchNotification>[];
-    final overflow = <WorkbenchNotification>[];
-    for (final n in all) {
-      if (kept.length < budget) {
-        kept.add(n);
-      } else if (_persists(n)) {
-        // A persistent card cannot overflow; evict the oldest transient
-        // card from kept and push it into overflow instead.
-        final evictIndex = kept.lastIndexWhere((k) => !_persists(k));
-        if (evictIndex == -1) {
-          // No transient to evict — pathological case where there
-          // are more persistent cards than slots. Render all of them
-          // anyway (operator must dismiss); the overflow stays
-          // empty.
-          kept.add(n);
-        } else {
-          overflow.add(kept.removeAt(evictIndex));
-          kept.add(n);
-        }
-      } else {
-        overflow.add(n);
-      }
-    }
-    return _PartitionedNotifications(visible: kept, overflow: overflow);
-  }
-
-  void _toggleSummary() {
-    setState(() {
-      _summaryExpanded = !_summaryExpanded;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final partition = _partition(_toastable.toList());
-    final overlay = _NotificationOverlay(
-      service: widget.service,
-      visible: partition.visible,
-      overflow: partition.overflow,
-      summaryExpanded: _summaryExpanded,
-      onToggleSummary: _toggleSummary,
-      onHoverChanged: _setHovered,
-    );
-    return Stack(
-      children: [
-        if (widget.child != null) Positioned.fill(child: widget.child!),
-        Positioned(
-          right: WorkbenchLayoutConstants.notificationStackInset,
-          bottom:
-              widget.bottomInset +
-              WorkbenchLayoutConstants.notificationStackInset,
-          child: overlay,
-        ),
-      ],
-    );
-  }
-}
-
-/// Auto-dismiss timer with hover-pause and window-focus-pause.
-///
-/// Tracks remaining duration so a resume after a pause continues
-/// from where it left off rather than restarting. The expiration
-/// callback fires at most once.
-class _AutoDismissTimer {
-  final Duration duration;
-  final VoidCallback onExpired;
-
-  Duration _remaining;
-  DateTime? _resumedAt;
-  Timer? _timer;
-  bool _expired = false;
-  bool _hovered = false;
-  bool _windowFocused = true;
-
-  _AutoDismissTimer({required this.duration, required this.onExpired})
-    : _remaining = duration;
-
-  bool get hovered => _hovered;
-  set hovered(bool value) {
-    if (_hovered == value) return;
-    _hovered = value;
-    _refresh();
-  }
-
-  bool get windowFocused => _windowFocused;
-  set windowFocused(bool value) {
-    if (_windowFocused == value) return;
-    _windowFocused = value;
-    _refresh();
-  }
-
-  /// Whether the timer is currently counting down.
-  bool get isRunning => _timer != null;
-
-  /// Remaining duration. Snapshot — does not tick.
-  Duration get remaining {
-    if (_resumedAt == null) return _remaining;
-    final elapsed = DateTime.now().difference(_resumedAt!);
-    final left = _remaining - elapsed;
-    return left.isNegative ? Duration.zero : left;
-  }
-
-  void start() {
-    if (_expired) return;
-    _refresh();
-  }
-
-  void dispose() {
-    _timer?.cancel();
-    _timer = null;
-    _resumedAt = null;
-  }
-
-  void _refresh() {
-    if (_expired) return;
-    if (_hovered || !_windowFocused) {
-      _pause();
-    } else {
-      _resume();
-    }
-  }
-
-  void _pause() {
-    if (_resumedAt != null) {
-      final elapsed = DateTime.now().difference(_resumedAt!);
-      _remaining -= elapsed;
-      if (_remaining.isNegative) _remaining = Duration.zero;
-    }
-    _timer?.cancel();
-    _timer = null;
-    _resumedAt = null;
-  }
-
-  void _resume() {
-    if (_timer != null) return;
-    if (_remaining <= Duration.zero) {
-      _fire();
+  /// `addToast`: a notification arrived. A re-shown notification that kept
+  /// its id replaces its old toast.
+  void _handleAdded(WorkbenchNotification notification) {
+    _removeToast(notification.id);
+    if (widget.service.isCenterVisible) return;
+    if (notification.priority == NotificationPriority.silent) return;
+    if (_countArrival() >
+        WorkbenchLayoutConstants.notificationToastsMaxVisible) {
       return;
     }
-    _resumedAt = DateTime.now();
-    _timer = Timer(_remaining, _fire);
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final toast = _Toast(
+      id: notification.id,
+      animation: AnimationController(
+        vsync: this,
+        duration: reduceMotion
+            ? Duration.zero
+            : WorkbenchLayoutConstants.notificationToastAnimationDuration,
+      ),
+    );
+    _toasts.insert(0, toast);
+    toast.animation.forward();
+    _arm(toast);
   }
 
-  void _fire() {
-    if (_expired) return;
-    _expired = true;
-    _timer?.cancel();
-    _timer = null;
-    _resumedAt = null;
-    // Defer so the dismiss happens off the timer callback —
-    // notifyListeners during widget build is unsafe.
-    SchedulerBinding.instance.scheduleTask(onExpired, Priority.animation);
+  /// Count an arrival against the spam-protection window, opening a new
+  /// window when none is running. Returns the arrivals in the window.
+  int _countArrival() {
+    _spamWindow ??= Timer(
+      WorkbenchLayoutConstants.notificationToastsSpamInterval,
+      () {
+        _spamWindow = null;
+        _recentArrivals = 0;
+      },
+    );
+    return ++_recentArrivals;
   }
-}
 
-class _PartitionedNotifications {
-  final List<WorkbenchNotification> visible;
-  final List<WorkbenchNotification> overflow;
-  const _PartitionedNotifications({
-    required this.visible,
-    required this.overflow,
-  });
-}
+  void _handleServiceChanged() {
+    setState(() {
+      if (widget.service.isCenterVisible) {
+        _removeAllToasts();
+        return;
+      }
+      final live = {for (final n in widget.service.notifications) n.id};
+      for (final toast in _toasts.toList()) {
+        if (!live.contains(toast.id)) _removeToast(toast.id);
+      }
+    });
+  }
 
-/// Layout for the bottom-right notification stack. Owns the Clear
-/// All control, the +N more summary, and the card column.
-class _NotificationOverlay extends StatelessWidget {
-  final NotificationService service;
-  final List<WorkbenchNotification> visible;
-  final List<WorkbenchNotification> overflow;
-  final bool summaryExpanded;
-  final VoidCallback onToggleSummary;
-  final void Function(Object id, bool hovered) onHoverChanged;
+  WorkbenchNotification? _notificationFor(Object id) {
+    for (final notification in widget.service.notifications) {
+      if (notification.id == id) return notification;
+    }
+    return null;
+  }
 
-  const _NotificationOverlay({
-    required this.service,
-    required this.visible,
-    required this.overflow,
-    required this.summaryExpanded,
-    required this.onToggleSummary,
-    required this.onHoverChanged,
-  });
+  static Duration _timeoutFor(NotificationSeverity severity) {
+    switch (severity) {
+      case NotificationSeverity.warning:
+        return WorkbenchLayoutConstants.notificationToastTimeoutWarning;
+      case NotificationSeverity.error:
+        return WorkbenchLayoutConstants.notificationToastTimeoutError;
+      default:
+        return WorkbenchLayoutConstants.notificationToastTimeoutInfo;
+    }
+  }
+
+  /// `purgeNotification`: start the toast's timeout at its notification's
+  /// severity.
+  void _arm(_Toast toast) {
+    final notification = _notificationFor(toast.id);
+    if (notification == null) return;
+    toast.timer?.cancel();
+    toast.timer = Timer(
+      _timeoutFor(notification.severity),
+      () => _handleTimeout(toast),
+    );
+  }
+
+  void _handleTimeout(_Toast toast) {
+    toast.timer = null;
+    final notification = _notificationFor(toast.id);
+    if (notification == null || !mounted) return;
+    if (!_windowFocused) {
+      toast.awaitingWindowFocus = true;
+      return;
+    }
+    if (notification.isSticky || toast.hovered || toast.focusNode.hasFocus) {
+      _arm(toast);
+      return;
+    }
+    // The toast leaves; the notification stays in the service.
+    setState(() => _removeToast(toast.id));
+  }
+
+  void _removeToast(Object id) {
+    final index = _toasts.indexWhere((t) => t.id == id);
+    if (index == -1) return;
+    _toasts.removeAt(index).dispose();
+  }
+
+  void _removeAllToasts() {
+    for (final toast in _toasts) {
+      toast.dispose();
+    }
+    _toasts.clear();
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (visible.isEmpty && overflow.isEmpty) {
-      return const SizedBox.shrink();
-    }
     final theme = context.workbenchTheme;
-    final totalCount = visible.length + overflow.length;
-    final cardWidth = WorkbenchLayoutConstants.notificationCardWidth;
-    return SizedBox(
-      width: cardWidth,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (totalCount >= 2)
-            _ClearAllControl(
-              count: totalCount,
-              theme: theme,
-              onClear: service.clear,
-            ),
-          if (totalCount >= 2)
-            const SizedBox(
-              height: WorkbenchLayoutConstants.notificationStackGap,
-            ),
-          if (overflow.isNotEmpty) ...[
-            _SummaryCard(
-              hiddenCount: overflow.length,
-              expanded: summaryExpanded,
-              theme: theme,
-              onTap: onToggleSummary,
-              overflow: overflow,
-              service: service,
-            ),
-            const SizedBox(
-              height: WorkbenchLayoutConstants.notificationStackGap,
-            ),
-          ],
-          for (var i = 0; i < visible.length; i++) ...[
-            _NotificationCard(
-              notification: visible[i],
-              theme: theme,
-              onDismiss: () => service.dismiss(visible[i].id),
-              onHoverChanged: (h) => onHoverChanged(visible[i].id, h),
-            ),
-            if (i != visible.length - 1)
-              const SizedBox(
-                height: WorkbenchLayoutConstants.notificationStackGap,
+    final modernUI = WorkbenchSurfaceTreatment.of(context);
+    final inset = modernUI
+        ? WorkbenchLayoutConstants.modernNotificationToastInset
+        : WorkbenchLayoutConstants.notificationToastInset;
+    final gap = modernUI
+        ? WorkbenchLayoutConstants.modernNotificationToastGap
+        : WorkbenchLayoutConstants.notificationToastGap;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // `computeMaxDimensions`: at most 450 wide and 8px clear of each
+        // side; the height less the status bar and 12px top and bottom.
+        final width = math.max(
+          0.0,
+          math.min(
+            WorkbenchLayoutConstants.notificationCardWidth,
+            constraints.maxWidth -
+                2 * WorkbenchLayoutConstants.notificationToastsHorizontalPadding,
+          ),
+        );
+        final availableHeight =
+            constraints.maxHeight -
+            widget.bottomInset -
+            2 * WorkbenchLayoutConstants.notificationToastsVerticalPadding;
+        return Stack(
+          children: [
+            if (widget.child != null) Positioned.fill(child: widget.child!),
+            if (_toasts.isNotEmpty)
+              Positioned(
+                right: inset,
+                bottom: widget.bottomInset + inset,
+                width: width,
+                child: _ToastColumn(
+                  gap: gap,
+                  availableHeight: availableHeight,
+                  children: [
+                    for (final toast in _toasts)
+                      if (_notificationFor(toast.id) case final notification?)
+                        _ToastView(
+                          key: ObjectKey(toast),
+                          toast: toast,
+                          notification: notification,
+                          theme: theme,
+                          onClose: () => widget.service.dismiss(toast.id),
+                        ),
+                  ],
+                ),
               ),
           ],
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
-/// Small "Clear All" pill above the stack. Visible when at least two
-/// notifications (visible or overflow) are present.
-class _ClearAllControl extends StatelessWidget {
-  final int count;
+/// One toast: the card, sliding up from its own height and fading in.
+class _ToastView extends StatelessWidget {
+  final _Toast toast;
+  final WorkbenchNotification notification;
   final WorkbenchTheme theme;
-  final VoidCallback onClear;
+  final VoidCallback onClose;
 
-  const _ClearAllControl({
-    required this.count,
+  const _ToastView({
+    super.key,
+    required this.toast,
+    required this.notification,
     required this.theme,
-    required this.onClear,
+    required this.onClose,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerRight,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onClear,
-          borderRadius: _smallRadius,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: WorkbenchLayoutConstants.spacingSize80,
-              vertical: WorkbenchLayoutConstants.spacingSize40,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Codicons.clearAll,
-                  size: WorkbenchLayoutConstants.iconMd,
-                  color: theme.notificationCloseForeground,
-                ),
-                const SizedBox(width: WorkbenchLayoutConstants.spacingSize40),
-                Text(
-                  'Clear All',
-                  style: theme.captionText.copyWith(
-                    color: theme.notificationCloseForeground,
-                  ),
-                ),
-              ],
-            ),
+    final curve = CurvedAnimation(
+      parent: toast.animation,
+      curve: Curves.easeOut,
+    );
+    return SlideTransition(
+      position: Tween<Offset>(
+        begin: const Offset(0, 1),
+        end: Offset.zero,
+      ).animate(curve),
+      child: FadeTransition(
+        opacity: curve,
+        child: Focus(
+          focusNode: toast.focusNode,
+          canRequestFocus: false,
+          skipTraversal: true,
+          child: _NotificationCard(
+            notification: notification,
+            theme: theme,
+            onDismiss: onClose,
+            onHoverChanged: (hovered) => toast.hovered = hovered,
           ),
         ),
       ),
@@ -488,119 +401,151 @@ class _ClearAllControl extends StatelessWidget {
   }
 }
 
-/// Summary card at the top of the stack when overflow cards exist.
-/// Tap to expand into a scrollable list.
-class _SummaryCard extends StatelessWidget {
-  final int hiddenCount;
-  final bool expanded;
-  final WorkbenchTheme theme;
-  final VoidCallback onTap;
-  final List<WorkbenchNotification> overflow;
-  final NotificationService service;
+/// Lays toasts out top to bottom, newest first, and shows those that fit:
+/// at most [WorkbenchLayoutConstants.notificationToastsMaxVisible], the
+/// first within [availableHeight] and the stack within
+/// [WorkbenchLayoutConstants.notificationToastsStackHeightRatio] of it
+/// (`layoutContainer` in VS Code's `notificationsToasts.ts`). A toast that
+/// does not fit stays mounted, unpainted, so it can come back when a newer
+/// toast leaves.
+class _ToastColumn extends MultiChildRenderObjectWidget {
+  final double gap;
+  final double availableHeight;
 
-  const _SummaryCard({
-    required this.hiddenCount,
-    required this.expanded,
-    required this.theme,
-    required this.onTap,
-    required this.overflow,
-    required this.service,
+  const _ToastColumn({
+    required this.gap,
+    required this.availableHeight,
+    required super.children,
   });
 
   @override
-  Widget build(BuildContext context) {
-    final caret = expanded
-        ? Codicons.chevronUp
-        : Codicons.chevronDown;
-    // The summary card is a card surface, and the header's ink response covers
-    // its top corners — so both follow the card tier, or the ripple would cut
-    // the corner the card rounds (§spec:modern-ui-surfaces).
-    final surfaceRadius = WorkbenchSurfaceTreatment.notificationSurfaceRadius(
-      context,
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderToastColumn(gap: gap, availableHeight: availableHeight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderToastColumn renderObject,
+  ) {
+    renderObject
+      ..gap = gap
+      ..availableHeight = availableHeight;
+  }
+}
+
+class _ToastParentData extends ContainerBoxParentData<RenderBox> {
+  bool visible = false;
+}
+
+class _RenderToastColumn extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _ToastParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _ToastParentData> {
+  _RenderToastColumn({required this._gap, required this._availableHeight});
+
+  double _gap;
+  set gap(double value) {
+    if (_gap == value) return;
+    _gap = value;
+    markNeedsLayout();
+  }
+
+  double _availableHeight;
+  set availableHeight(double value) {
+    if (_availableHeight == value) return;
+    _availableHeight = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _ToastParentData) {
+      child.parentData = _ToastParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final childConstraints = BoxConstraints.tightFor(
+      width: constraints.maxWidth,
     );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: theme.notificationBackground,
-        borderRadius: surfaceRadius,
-        border: Border.all(color: theme.notificationBorder),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: surfaceRadius,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WorkbenchLayoutConstants.spacingSize120,
-                  vertical: WorkbenchLayoutConstants.spacingSize80,
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      caret,
-                      size: WorkbenchLayoutConstants.iconMd,
-                      color: theme.notificationCloseForeground,
-                    ),
-                    const SizedBox(
-                      width: WorkbenchLayoutConstants.spacingSize80,
-                    ),
-                    Expanded(
-                      child: Text(
-                        '+$hiddenCount more',
-                        style: theme.bodyText.copyWith(
-                          color: theme.notificationForeground,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          if (expanded)
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 240),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WorkbenchLayoutConstants.spacingSize80,
-                  vertical: WorkbenchLayoutConstants.spacingSize80,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var i = 0; i < overflow.length; i++) ...[
-                      _NotificationCard(
-                        notification: overflow[i],
-                        theme: theme,
-                        onDismiss: () => service.dismiss(overflow[i].id),
-                        onHoverChanged: (_) {
-                          // Overflow cards inside the summary do not
-                          // run timers — they are already past the
-                          // visible budget. Hover-pause is irrelevant.
-                        },
-                      ),
-                      if (i != overflow.length - 1)
-                        const SizedBox(
-                          height: WorkbenchLayoutConstants.notificationStackGap,
-                        ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
+    var singleBudget = _availableHeight;
+    var stackBudget =
+        _availableHeight *
+        WorkbenchLayoutConstants.notificationToastsStackHeightRatio;
+    var visibleCount = 0;
+    var y = 0.0;
+    var first = true;
+    var child = firstChild;
+    while (child != null) {
+      child.layout(childConstraints, parentUsesSize: true);
+      final parentData = child.parentData! as _ToastParentData;
+      final height = child.size.height + (first ? 0 : _gap);
+      first = false;
+      // Every toast draws down both budgets, shown or not, as upstream's
+      // loop does.
+      singleBudget -= height;
+      stackBudget -= height;
+      final fits = visibleCount == 0 ? singleBudget >= 0 : stackBudget >= 0;
+      parentData.visible =
+          visibleCount < WorkbenchLayoutConstants.notificationToastsMaxVisible &&
+          fits;
+      if (parentData.visible) {
+        if (visibleCount > 0) y += _gap;
+        parentData.offset = Offset(0, y);
+        y += child.size.height;
+        visibleCount++;
+      }
+      child = parentData.nextSibling;
+    }
+    size = constraints.constrain(Size(constraints.maxWidth, y));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    var child = firstChild;
+    while (child != null) {
+      final parentData = child.parentData! as _ToastParentData;
+      if (parentData.visible) {
+        context.paintChild(child, parentData.offset + offset);
+      }
+      child = parentData.nextSibling;
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    var child = lastChild;
+    while (child != null) {
+      final parentData = child.parentData! as _ToastParentData;
+      if (parentData.visible) {
+        final hit = result.addWithPaintOffset(
+          offset: parentData.offset,
+          position: position,
+          hitTest: (result, transformed) =>
+              child!.hitTest(result, position: transformed),
+        );
+        if (hit) return true;
+      }
+      child = parentData.previousSibling;
+    }
+    return false;
+  }
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    var child = firstChild;
+    while (child != null) {
+      final parentData = child.parentData! as _ToastParentData;
+      if (parentData.visible) visitor(child);
+      child = parentData.nextSibling;
+    }
   }
 }
 
 /// A single notification card. Renders the severity icon, message,
-/// optional actions, and a close button. Tracks pointer hover so
-/// the host can pause the auto-dismiss timer.
+/// optional actions, and a close button. Reports pointer hover so the
+/// host can hold the toast's timeout.
 class _NotificationCard extends StatelessWidget {
   final WorkbenchNotification notification;
   final WorkbenchTheme theme;
@@ -648,15 +593,10 @@ class _NotificationCard extends StatelessWidget {
     final severityColor = theme.severityForeground(severity);
     // The card is a card surface: the treatment rounds it at the same tier a
     // workbench part takes (§spec:modern-ui-surfaces). The clip and the fill
-    // share the value so the severity stripe follows the same curve.
+    // share the value.
     final cardRadius = WorkbenchSurfaceTreatment.notificationSurfaceRadius(
       context,
     );
-    // Severity accent renders as a leading stripe positioned inside
-    // the rounded card. Flutter forbids mixing a non-uniform Border
-    // with borderRadius, so the stripe is a sibling Positioned widget
-    // rather than a fourth BorderSide.
-    //
     // Material ancestor: the card lives inside an Overlay-style Stack
     // with no Material in the parent chain, so descendant Text widgets
     // would render with the debug "missing default text style" yellow
@@ -675,104 +615,91 @@ class _NotificationCard extends StatelessWidget {
               borderRadius: cardRadius,
               border: Border.all(color: theme.notificationBorder),
             ),
-            child: IntrinsicHeight(
-              child: Row(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                WorkbenchLayoutConstants.spacingSize120,
+                WorkbenchLayoutConstants.spacingSize80,
+                WorkbenchLayoutConstants.spacingSize80,
+                WorkbenchLayoutConstants.spacingSize80,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Severity accent stripe — fills the card's full height
-                  // even though the content column drives the intrinsic
-                  // size.
-                  SizedBox(width: 3, child: ColoredBox(color: severityColor)),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        WorkbenchLayoutConstants.spacingSize120,
-                        WorkbenchLayoutConstants.spacingSize80,
-                        WorkbenchLayoutConstants.spacingSize80,
-                        WorkbenchLayoutConstants.spacingSize80,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        _iconFor(severity),
+                        color: severityColor,
+                        size: WorkbenchLayoutConstants
+                            .iconNotificationSeverity,
                       ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                _iconFor(severity),
-                                color: severityColor,
-                                size: WorkbenchLayoutConstants
-                                    .iconNotificationSeverity,
-                              ),
-                              const SizedBox(
-                                width: WorkbenchLayoutConstants.spacingSize80,
-                              ),
-                              Expanded(
-                                child: Padding(
-                                  // Match the icon's optical baseline so
-                                  // the message text sits next to the
-                                  // glyph rather than against the top of
-                                  // the icon box.
-                                  padding: const EdgeInsets.only(top: 1),
-                                  child: Text(
-                                    notification.message,
-                                    style: theme.bodyText.copyWith(
-                                      color: theme.notificationForeground,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(
-                                width: WorkbenchLayoutConstants.spacingSize80,
-                              ),
-                              _CloseButton(
-                                color: theme.notificationCloseForeground,
-                                onTap: onDismiss,
-                              ),
-                            ],
+                      const SizedBox(
+                        width: WorkbenchLayoutConstants.spacingSize80,
+                      ),
+                      Expanded(
+                        child: Padding(
+                          // Match the icon's optical baseline so
+                          // the message text sits next to the
+                          // glyph rather than against the top of
+                          // the icon box.
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Text(
+                            notification.message,
+                            style: theme.bodyText.copyWith(
+                              color: theme.notificationForeground,
+                            ),
                           ),
-                          if (notification.hasActiveProgress) ...[
-                            const SizedBox(
-                              height: WorkbenchLayoutConstants.spacingSize80,
-                            ),
-                            _ProgressIndicatorRow(
-                              value: notification.progressState?.fraction,
+                        ),
+                      ),
+                      const SizedBox(
+                        width: WorkbenchLayoutConstants.spacingSize80,
+                      ),
+                      _CloseButton(
+                        color: theme.notificationCloseForeground,
+                        onTap: onDismiss,
+                      ),
+                    ],
+                  ),
+                  if (notification.hasActiveProgress) ...[
+                    const SizedBox(
+                      height: WorkbenchLayoutConstants.spacingSize80,
+                    ),
+                    _ProgressIndicatorRow(
+                      value: notification.progressState?.fraction,
+                      theme: theme,
+                    ),
+                  ],
+                  if (notification.actions.isNotEmpty) ...[
+                    const SizedBox(
+                      height: WorkbenchLayoutConstants.spacingSize80,
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Wrap(
+                        spacing: WorkbenchLayoutConstants.spacingSize80,
+                        runSpacing:
+                            WorkbenchLayoutConstants.spacingSize40,
+                        children: [
+                          for (final action in notification.actions)
+                            _ActionButton(
+                              action: action,
                               theme: theme,
+                              onInvoke: () {
+                                // Run host callback first, then
+                                // close in the same frame unless
+                                // the action keeps the
+                                // notification open
+                                // (SPEC §spec:notification-model).
+                                action.onInvoke();
+                                if (!action.keepOpen) onDismiss();
+                              },
                             ),
-                          ],
-                          if (notification.actions.isNotEmpty) ...[
-                            const SizedBox(
-                              height: WorkbenchLayoutConstants.spacingSize80,
-                            ),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: Wrap(
-                                spacing: WorkbenchLayoutConstants.spacingSize80,
-                                runSpacing:
-                                    WorkbenchLayoutConstants.spacingSize40,
-                                children: [
-                                  for (final action in notification.actions)
-                                    _ActionButton(
-                                      action: action,
-                                      theme: theme,
-                                      onInvoke: () {
-                                        // Run host callback first, then
-                                        // close in the same frame unless
-                                        // the action keeps the
-                                        // notification open
-                                        // (SPEC §spec:notification-model).
-                                        action.onInvoke();
-                                        if (!action.keepOpen) onDismiss();
-                                      },
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

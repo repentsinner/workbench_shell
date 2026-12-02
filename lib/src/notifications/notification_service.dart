@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
@@ -27,6 +28,9 @@ class NotificationService extends ChangeNotifier {
   final Map<Object, NotificationAction> _cancelActions =
       <Object, NotificationAction>{};
   int _nextId = 0;
+  bool _centerVisible = false;
+  final StreamController<WorkbenchNotification> _added =
+      StreamController<WorkbenchNotification>.broadcast(sync: true);
 
   /// Source of [DateTime.now] for the `createdAt` field. Injectable
   /// so tests can pin time without monkeypatching the clock.
@@ -47,6 +51,35 @@ class NotificationService extends ChangeNotifier {
   /// cycle) allocate nothing.
   late final List<WorkbenchNotification> notifications =
       UnmodifiableListView(_notifications);
+
+  /// Each notification [show] or [showProgress] adds, delivered
+  /// synchronously before listeners are notified (VS Code's
+  /// `onDidChangeNotification` with `NotificationChangeType.ADD`). Updates
+  /// in place and closes do not fire. A toast host subscribes here because
+  /// a re-shown notification can keep its id.
+  Stream<WorkbenchNotification> get onNotificationAdded => _added.stream;
+
+  /// Whether the notification center is open. No toast appears while it is
+  /// (SPEC §spec:notification-toasts).
+  bool get isCenterVisible => _centerVisible;
+
+  /// Open the notification center. Opening it removes every toast.
+  void showCenter() => _setCenterVisible(true);
+
+  /// Close the notification center.
+  void hideCenter() => _setCenterVisible(false);
+
+  void _setCenterVisible(bool visible) {
+    if (_centerVisible == visible) return;
+    _centerVisible = visible;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _added.close();
+    super.dispose();
+  }
 
   /// Post a notification at the top of the list.
   ///
@@ -88,6 +121,7 @@ class NotificationService extends ChangeNotifier {
         .firstOrNull;
     if (duplicate != null) _remove(duplicate.id);
     _notifications.insert(0, notification);
+    _added.add(notification);
     notifyListeners();
     return notification.id;
   }
@@ -137,6 +171,7 @@ class NotificationService extends ChangeNotifier {
     _notifications.insert(0, notification);
     _progressControllers[id] = controller;
     if (cancel != null) _cancelActions[id] = cancel;
+    _added.add(notification);
     notifyListeners();
     return controller;
   }
