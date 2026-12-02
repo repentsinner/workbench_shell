@@ -12,6 +12,7 @@ import 'package:workbench_shell/workbench_shell.dart';
 void main() {
   centerAndAdditionTests();
   centerPanelTests();
+  doNotDisturbAndUnseenTests();
 
   group('NotificationService.show', () {
     test('adds a notification and notifies listeners', () {
@@ -450,6 +451,90 @@ void centerPanelTests() {
       final service = NotificationService();
       service.showCenter();
       expect(service.isCenterVisible, isTrue);
+    });
+  });
+}
+
+/// Do Not Disturb and the bell's unseen count (SPEC §spec:notification-bell),
+/// after VS Code's `notifications.ts` filter and `notificationsStatus.ts`.
+void doNotDisturbAndUnseenTests() {
+  group('NotificationService Do Not Disturb', () {
+    test('seeds from the host and commits each change back', () {
+      final commits = <bool>[];
+      final service = NotificationService(
+        initialDoNotDisturb: true,
+        onDoNotDisturbChanged: commits.add,
+      );
+      expect(service.doNotDisturb, isTrue);
+      service.doNotDisturb = true;
+      expect(commits, isEmpty);
+      service.doNotDisturb = false;
+      service.toggleDoNotDisturb();
+      expect(commits, [false, true]);
+      expect(service.doNotDisturb, isTrue);
+    });
+
+    test('turning it on hides the center', () {
+      final service = NotificationService();
+      service.showCenter();
+      service.doNotDisturb = true;
+      expect(service.isCenterVisible, isFalse);
+    });
+
+    test('everything but an error arrives silent', () {
+      final service = NotificationService(initialDoNotDisturb: true);
+      service.show(severity: NotificationSeverity.info, message: 'I');
+      service.show(severity: NotificationSeverity.warning, message: 'W');
+      service.show(severity: NotificationSeverity.error, message: 'E');
+      service.showProgress(message: 'P');
+      final byMessage = {
+        for (final n in service.notifications) n.message: n.priority,
+      };
+      expect(byMessage, {
+        'I': NotificationPriority.silent,
+        'W': NotificationPriority.silent,
+        'E': NotificationPriority.normal,
+        'P': NotificationPriority.silent,
+      });
+    });
+  });
+
+  group('NotificationService.unseenCount', () {
+    test('rises with each arrival while the center is closed', () {
+      final service = NotificationService();
+      service.show(severity: NotificationSeverity.info, message: 'A');
+      service.showProgress(message: 'P');
+      expect(service.unseenCount, 2);
+    });
+
+    test('falls when a notification closes while the center is closed', () {
+      final service = NotificationService();
+      final id = service.show(severity: NotificationSeverity.info, message: 'A');
+      service.dismiss(id);
+      expect(service.unseenCount, 0);
+      service.dismiss(id);
+      expect(service.unseenCount, 0);
+    });
+
+    test('resets when the center opens or closes and holds while open', () {
+      final service = NotificationService();
+      service.show(severity: NotificationSeverity.info, message: 'A');
+      service.showCenter();
+      expect(service.unseenCount, 0);
+      service.show(severity: NotificationSeverity.info, message: 'B');
+      expect(service.unseenCount, 0);
+      service.hideCenter();
+      expect(service.unseenCount, 0);
+      service.show(severity: NotificationSeverity.info, message: 'C');
+      expect(service.unseenCount, 1);
+    });
+
+    test('activeProgressCount counts running progress', () {
+      final service = NotificationService();
+      final a = service.showProgress(message: 'A');
+      service.showProgress(message: 'B');
+      a.complete();
+      expect(service.activeProgressCount, 1);
     });
   });
 }

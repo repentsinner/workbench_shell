@@ -104,6 +104,10 @@ Future<void> _publishBrightness(Brightness brightness) async {
 /// the key and owns the bytes (§spec:capability-boundary).
 const String _layoutStateKey = 'workbench_shell_example.layout_state';
 
+/// Storage key for the notification center's Do Not Disturb mode
+/// (§spec:notification-bell). The host owns the bit, as it owns the layout.
+const String _doNotDisturbKey = 'workbench_shell_example.do_not_disturb';
+
 /// Starts the example. `--tour` loops through the workbench's highlights on
 /// its own.
 Future<void> main(List<String> args) async {
@@ -397,7 +401,14 @@ class _WorkbenchHomeState extends State<WorkbenchHome> {
   // workbench to base VS Code's flush, square parts.
   bool _modernUI = true;
   void Function(Object id)? _focusPanelById;
-  final NotificationService _notificationService = NotificationService();
+  // Do Not Disturb (§spec:notification-bell) dogfoods the seed-plus-commit
+  // pair: the service seeds from the host store and reports each change back.
+  // The bell renders itself at the end of the status bar because the
+  // NotificationHost is mounted.
+  late final NotificationService _notificationService = NotificationService(
+    initialDoNotDisturb: widget.prefs?.getBool(_doNotDisturbKey) ?? false,
+    onDoNotDisturbChanged: (on) => widget.prefs?.setBool(_doNotDisturbKey, on),
+  );
 
   /// Open editors (§spec:editor-tabs). The host owns which editors exist: it
   /// opens one by adding it and closes one by removing it. The shell renders

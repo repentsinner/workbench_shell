@@ -4695,27 +4695,37 @@ for good once it times out.
 
 ### Status bar bell §spec:notification-bell
 
-- When a `NotificationHost` is mounted, the status bar renders a bell
-  as its trailing-most item. Clicking it toggles the center.
+- When a `NotificationHost` is mounted, `WorkbenchStatusBar` renders a
+  bell after its last trailing item. Clicking it toggles the center.
 - The bell reads `Codicons.bell`, or `Codicons.bellDot` while unseen
   notifications or active progress exist; under Do Not Disturb it reads
   `Codicons.bellSlash` or `Codicons.bellSlashDot`. It shows no count.
+  Active progress counts only while neither the center nor a toast
+  shows.
 - Its tooltip states the count: "No Notifications", "No New
   Notifications", "1 New Notification" or "{n} New Notifications",
   with "({n} in progress)" appended when progress is active; "Hide
   Notifications" while the center is open; "Do Not Disturb Mode is
   Enabled" under Do Not Disturb
   ([`notificationsStatus.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsStatus.ts)).
-- The unseen count rises with each arrival while the center is closed
-  and resets when the center opens or closes.
+- The unseen count rises with each arrival and falls with each close
+  while the center is closed, and resets when the center opens or
+  closes.
 
 ### Do Not Disturb
 
-Under Do Not Disturb only errors toast; everything else goes to the
-center without a toast. The mode is host-persistable through the same
-seed-plus-commit seam as other workbench state: the service takes an
-initial value and reports changes, and the host stores it. Per-source
-filters stay out of scope until a host needs them.
+Under Do Not Disturb only errors toast; everything else arrives silent
+and goes to the center without a toast. Turning the mode on hides the
+center and every toast
+([`notifications.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/common/notifications.ts),
+[`notificationsCenter.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsCenter.ts)).
+The mode is host-persistable through the same seed-plus-commit seam as
+other workbench state: `NotificationService` takes `initialDoNotDisturb`
+and reports each change of `doNotDisturb` through
+`onDoNotDisturbChanged`, and the host stores it. Upstream's center
+header opens a menu whose first entry toggles the mode and whose other
+entries filter by source. Per-source filters stay out of scope until a
+host needs them, so the header button toggles the mode directly.
 
 ### Compatibility with the toast-stack API
 

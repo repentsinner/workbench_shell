@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'codicons.dart';
 import 'layout_constants.dart';
+import 'notifications/notification_host.dart';
+import 'notifications/notification_service.dart';
 import 'workbench_surface_treatment.dart';
 import 'workbench_theme.dart';
 
@@ -14,6 +16,9 @@ import 'workbench_theme.dart';
 ///
 /// The status bar shall not carry panel-visibility toggles —
 /// those are a View-menu concern (see SPEC §spec:status-bar).
+///
+/// Under a `NotificationHost`, the bar ends with the notification bell,
+/// after every [trailing] item (SPEC §spec:notification-bell).
 class WorkbenchStatusBar extends StatelessWidget {
   /// Items aligned to the left edge of the status bar.
   final List<Widget> leading;
@@ -46,6 +51,17 @@ class WorkbenchStatusBar extends StatelessWidget {
     Widget edge(Widget item) => edgePadding == null
         ? item
         : _StatusBarEdgeItem(padding: edgePadding, child: item);
+    // `NotificationsStatus` registers the bell rightmost on the right side
+    // (`Number.NEGATIVE_INFINITY`).
+    final notifications = NotificationHostScope.maybeOf(context);
+    final trailing = [
+      ...this.trailing,
+      if (notifications != null)
+        _NotificationBell(
+          service: notifications.service,
+          toastsVisible: notifications.toastsVisible,
+        ),
+    ];
     return Container(
       // `statusbarPart.ts` reports HEIGHT + floatingBottomPadding as the height
       // the workbench reserves, so the bar keeps its 22px of content and gains
@@ -291,5 +307,79 @@ class _StatusBarLabel extends StatelessWidget {
         Text(label, style: textStyle ?? theme.statusBarTextStyle),
       ],
     );
+  }
+}
+
+/// The notification bell: `Codicons.bell` or `bellDot`, `bellSlash` or
+/// `bellSlashDot` under Do Not Disturb, with no count. Clicking it toggles
+/// the center (`notificationsStatus.ts`).
+class _NotificationBell extends StatelessWidget {
+  final NotificationService service;
+  final bool toastsVisible;
+
+  const _NotificationBell({
+    required this.service,
+    required this.toastsVisible,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.workbenchTheme;
+    return ListenableBuilder(
+      listenable: service,
+      builder: (context, _) {
+        final centerVisible = service.isCenterVisible;
+        // Running progress counts only while neither the center nor a toast
+        // shows it.
+        final inProgress = centerVisible || toastsVisible
+            ? 0
+            : service.activeProgressCount;
+        final dot = inProgress > 0 || service.unseenCount > 0;
+        final dnd = service.doNotDisturb;
+        final IconData icon;
+        if (dnd) {
+          icon = dot ? Codicons.bellSlashDot : Codicons.bellSlash;
+        } else {
+          icon = dot ? Codicons.bellDot : Codicons.bell;
+        }
+        final tooltip = dnd
+            ? 'Do Not Disturb Mode is Enabled'
+            : _tooltip(inProgress);
+        return Tooltip(
+          message: tooltip,
+          child: Semantics(
+            label: dnd ? 'Do Not Disturb' : 'Notifications',
+            button: true,
+            child: _StatusBarInk(
+              onTap: service.toggleCenter,
+              child: Padding(
+                padding: _StatusBarEdgeItem.paddingOf(context),
+                child: Icon(
+                  icon,
+                  size: WorkbenchLayoutConstants.iconStatusBar,
+                  color: theme.statusBarTextStyle.color,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// `NotificationsStatus.getTooltip`.
+  String _tooltip(int inProgress) {
+    if (service.isCenterVisible) return 'Hide Notifications';
+    if (service.notifications.isEmpty) return 'No Notifications';
+    final unseen = service.unseenCount;
+    final String count;
+    if (unseen == 0) {
+      count = 'No New Notifications';
+    } else if (unseen == 1) {
+      count = '1 New Notification';
+    } else {
+      count = '$unseen New Notifications';
+    }
+    return inProgress == 0 ? count : '$count ($inProgress in progress)';
   }
 }

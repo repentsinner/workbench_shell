@@ -36,11 +36,53 @@ class NotificationService extends ChangeNotifier {
   /// so tests can pin time without monkeypatching the clock.
   final DateTime Function() _now;
 
+  /// Reports each change of [doNotDisturb], so the host can store it.
+  final ValueChanged<bool>? onDoNotDisturbChanged;
+
+  bool _doNotDisturb;
+  int _unseenCount = 0;
+
   /// Constructs a notification service.
   ///
   /// [now] defaults to [DateTime.now] and is overridable for tests
   /// that need deterministic timestamps.
-  NotificationService({DateTime Function()? now}) : _now = now ?? DateTime.now;
+  ///
+  /// [initialDoNotDisturb] seeds [doNotDisturb] and [onDoNotDisturbChanged]
+  /// reports each later change: the seed-plus-commit pair through which a
+  /// host persists the mode (SPEC §spec:notification-bell).
+  NotificationService({
+    DateTime Function()? now,
+    bool initialDoNotDisturb = false,
+    this.onDoNotDisturbChanged,
+  }) : _now = now ?? DateTime.now,
+       _doNotDisturb = initialDoNotDisturb;
+
+  /// Whether Do Not Disturb is on. While it is, every notification but an
+  /// error arrives [NotificationPriority.silent], so only errors toast
+  /// (VS Code's `NotificationsFilter.ERROR`). Turning it on hides the
+  /// center, as upstream does. Each change reaches
+  /// [onDoNotDisturbChanged].
+  bool get doNotDisturb => _doNotDisturb;
+
+  set doNotDisturb(bool value) {
+    if (_doNotDisturb == value) return;
+    _doNotDisturb = value;
+    if (value) _setCenterVisibleSilently(false);
+    onDoNotDisturbChanged?.call(value);
+    notifyListeners();
+  }
+
+  /// Flip [doNotDisturb] (VS Code's `notifications.toggleDoNotDisturbMode`).
+  void toggleDoNotDisturb() => doNotDisturb = !_doNotDisturb;
+
+  /// Notifications that arrived while the center was closed, less those
+  /// closed since. Opening or closing the center resets it to zero
+  /// (`NotificationsStatus.newNotificationsCount`).
+  int get unseenCount => _unseenCount;
+
+  /// Notifications whose progress is running.
+  int get activeProgressCount =>
+      _notifications.where((n) => n.hasActiveProgress).length;
 
   /// Current notifications, newest first. Returned as an unmodifiable
   /// view — mutations go through [show] / [dismiss] so observers receive
@@ -85,8 +127,7 @@ class NotificationService extends ChangeNotifier {
       for (final n in _notifications)
         if (!n.hasActiveProgress) n.id,
     ];
-    final wasVisible = _centerVisible;
-    _centerVisible = false;
+    final wasVisible = _setCenterVisibleSilently(false);
     for (final id in closing) {
       _remove(id);
     }
@@ -94,10 +135,32 @@ class NotificationService extends ChangeNotifier {
   }
 
   void _setCenterVisible(bool visible) {
-    if (_centerVisible == visible) return;
-    _centerVisible = visible;
-    notifyListeners();
+    if (_setCenterVisibleSilently(visible)) notifyListeners();
   }
+
+  /// Set the center's visibility without notifying. A change resets
+  /// [unseenCount]. Returns whether anything changed.
+  bool _setCenterVisibleSilently(bool visible) {
+    if (_centerVisible == visible) return false;
+    _centerVisible = visible;
+    _unseenCount = 0;
+    return true;
+  }
+
+  /// Count an arrival toward [unseenCount] while the center is closed.
+  void _countArrival() {
+    if (!_centerVisible) _unseenCount++;
+  }
+
+  /// Under Do Not Disturb everything but an error arrives silent
+  /// (`NotificationViewItem.create`).
+  NotificationPriority _filtered(
+    NotificationSeverity severity,
+    NotificationPriority priority,
+  ) =>
+      _doNotDisturb && severity != NotificationSeverity.error
+      ? NotificationPriority.silent
+      : priority;
 
   @override
   void dispose() {
@@ -137,7 +200,7 @@ class NotificationService extends ChangeNotifier {
       secondaryActions: List.unmodifiable(secondaryActions),
       source: source,
       sticky: sticky,
-      priority: priority,
+      priority: _filtered(severity, priority),
       createdAt: _now(),
     );
     final duplicate = _notifications
@@ -145,6 +208,7 @@ class NotificationService extends ChangeNotifier {
         .firstOrNull;
     if (duplicate != null) _remove(duplicate.id);
     _notifications.insert(0, notification);
+    _countArrival();
     _added.add(notification);
     notifyListeners();
     return notification.id;
@@ -186,7 +250,7 @@ class NotificationService extends ChangeNotifier {
       message: message,
       actions: List.unmodifiable([?cancel]),
       source: source,
-      priority: priority,
+      priority: _filtered(severity, priority),
       progressState: const NotificationProgressState.infinite(),
       createdAt: _now(),
       // ignore: deprecated_member_use_from_same_package
@@ -195,6 +259,7 @@ class NotificationService extends ChangeNotifier {
     _notifications.insert(0, notification);
     _progressControllers[id] = controller;
     if (cancel != null) _cancelActions[id] = cancel;
+    _countArrival();
     _added.add(notification);
     notifyListeners();
     return controller;
@@ -213,12 +278,13 @@ class NotificationService extends ChangeNotifier {
   /// Removing the last notification hides the center
   /// (`NotificationsCenter.onDidChangeNotification`).
   void _hideCenterWhenEmpty() {
-    if (_notifications.isEmpty) _centerVisible = false;
+    if (_notifications.isEmpty) _setCenterVisibleSilently(false);
   }
 
   /// Close every live notification.
   void clear() {
     if (_notifications.isEmpty) return;
+    if (!_centerVisible) _unseenCount = 0;
     _notifications.clear();
     _hideCenterWhenEmpty();
     final controllers = _progressControllers.values.toList(growable: false);
@@ -307,9 +373,13 @@ class NotificationService extends ChangeNotifier {
     _notifications.removeWhere((n) => n.id == id);
     _cancelActions.remove(id);
     _progressControllers.remove(id)?.onExternalDismiss();
-    final removed = _notifications.length != before;
-    if (removed) _hideCenterWhenEmpty();
-    return removed;
+    final removed = before - _notifications.length;
+    if (removed == 0) return false;
+    if (!_centerVisible) {
+      _unseenCount = (_unseenCount - removed).clamp(0, _unseenCount);
+    }
+    _hideCenterWhenEmpty();
+    return true;
   }
 
   /// VS Code's `NotificationViewItem.equals`: progress is never equal; a

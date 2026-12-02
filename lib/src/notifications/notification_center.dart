@@ -12,7 +12,8 @@ import '../workbench_view_menu.dart';
 import 'notification.dart';
 import 'notification_service.dart';
 
-/// The notification center panel: a header with Clear All and Hide over the
+/// The notification center panel: a header with Clear All, Do Not Disturb
+/// and Hide over the
 /// list of every notification, newest first
 /// (§spec:notification-center-panel). `NotificationHost` positions it while
 /// [NotificationService.isCenterVisible] holds.
@@ -29,14 +30,10 @@ class NotificationCenterPanel extends StatefulWidget {
   /// The tallest the list beneath the header may grow.
   final double maxListHeight;
 
-  /// Extra header actions, placed between Clear All and Hide.
-  final List<Widget> headerActions;
-
   const NotificationCenterPanel({
     super.key,
     required this.service,
     required this.maxListHeight,
-    this.headerActions = const [],
   });
 
   @override
@@ -159,7 +156,6 @@ class _NotificationCenterPanelState extends State<NotificationCenterPanel> {
                   service: widget.service,
                   theme: theme,
                   modernUI: modernUI,
-                  extraActions: widget.headerActions,
                 ),
                 if (notifications.isNotEmpty)
                   ConstrainedBox(
@@ -206,19 +202,17 @@ class _NotificationCenterPanelState extends State<NotificationCenterPanel> {
   }
 }
 
-/// The 35px header: the title, then Clear All, any extra actions and Hide
+/// The 35px header: the title, then Clear All, Do Not Disturb and Hide
 /// (`notificationsCenter.ts` `create`, `notificationsCenter.css`).
 class _Header extends StatelessWidget {
   final NotificationService service;
   final WorkbenchTheme theme;
   final bool modernUI;
-  final List<Widget> extraActions;
 
   const _Header({
     required this.service,
     required this.theme,
     required this.modernUI,
-    required this.extraActions,
   });
 
   @override
@@ -246,7 +240,18 @@ class _Header extends StatelessWidget {
         color: theme.notificationCenterHeaderForeground,
         onPressed: service.canClearAll ? service.clearAll : null,
       ),
-      ...extraActions,
+      // Upstream's `ConfigureDoNotDisturbAction` opens a menu whose first
+      // entry toggles the mode and whose others filter by source. Per-source
+      // filters are out of scope, so the button toggles directly and wears
+      // that entry's label.
+      _ToolbarAction(
+        icon: Codicons.bellSlash,
+        tooltip: service.doNotDisturb
+            ? 'Disable Do Not Disturb Mode'
+            : 'Enable Do Not Disturb Mode',
+        color: theme.notificationCenterHeaderForeground,
+        onPressed: service.toggleDoNotDisturb,
+      ),
       _ToolbarAction(
         icon: Codicons.chevronDown,
         tooltip: 'Hide Notifications',
@@ -268,8 +273,14 @@ class _Header extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Text(title, style: style),
-              const Spacer(),
+              Expanded(
+                child: Text(
+                  title,
+                  style: style,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
               ..._spaced(actions),
             ],
           ),
