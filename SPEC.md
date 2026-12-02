@@ -3660,6 +3660,81 @@ primitive (§spec:capability-boundary).
 
 ---
 
+## Hovers, Scrollbars and Frosted Glass §spec:overlay-chrome
+
+*Status: not started*
+
+Three pieces of chrome render as Flutter defaults, not as VS Code
+draws them. Tooltips are unthemed Material tooltips that appear with
+no delay and ignore the theme's hover colours. Scrollbars in pane
+bodies and menus are Material scrollbars at Material sizes and colours.
+Under Modern UI, menus, hovers and notifications are opaque where
+upstream blurs the workbench behind them. Each one breaks the theme
+the host loaded.
+
+### Hovers §spec:hovers
+
+- Shell chrome that shows a tooltip (activity bar items, pane and
+  title actions, tabs, status bar items, the notification bell) shows
+  VS Code's hover: `editorHoverWidget.background`,
+  `editorHoverWidget.foreground` and a 1px `editorHoverWidget.border`,
+  at the shell's widget radius.
+- The hover appears after VS Code's `workbench.hover.delay` default:
+  1500 ms on macOS and 500 ms on Windows and Linux
+  ([`workbench.contribution.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/workbench.contribution.ts)).
+  Once one hover is showing, moving to a neighbouring item shows its
+  hover without the delay.
+- The host's own Material tooltips take the same colours through
+  `applyWorkbenchChrome` (§spec:chrome-material-theming).
+
+### Scrollbars §spec:scrollbars
+
+- Scrollbars in shell-owned scroll regions (pane bodies, menus, the
+  notification center, overflowing tab strips) are 10px, and 8px under
+  Modern UI
+  ([`scrollableElement.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/scrollbar/scrollableElement.ts),
+  [`modernUI.contribution.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/modernUI.contribution.ts)).
+- The thumb resolves `scrollbarSlider.background`, then
+  `scrollbarSlider.hoverBackground` on hover and
+  `scrollbarSlider.activeBackground` while dragged. A region scrolled
+  away from its top draws `scrollbar.shadow` along its top edge.
+- The host's Material scrollbars take the same theme through
+  `applyWorkbenchChrome`.
+
+### Frosted glass §spec:frosted-glass
+
+- Under Modern UI, menus, hovers, notification toasts and the
+  notification center draw their background at 80% opacity over a 12px
+  blur of the workbench behind them
+  ([`frostedGlass.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/frostedGlass.css),
+  [`layoutService.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/services/layout/browser/layoutService.ts)).
+- Upstream enables the effect by default with Modern UI. It turns it off
+  in high contrast (§spec:high-contrast) and when the OS asks for
+  reduced transparency. The shell turns it off in high contrast and when
+  the host reports reduced transparency, because Flutter exposes no
+  such signal. The host can also turn
+  it off through the surface treatment.
+
+**Why the shell owns these**: each is drawn by shell widgets from
+theme keys the shell already resolves. A host cannot restyle the
+tooltip on an activity bar item or the scrollbar inside a pane body.
+
+**Out of scope**: rich hover content (markdown, actions, pinning), and
+the editor's own scrollbars, which belong to the host's editor.
+
+**Observable behavior**:
+
+- On macOS, hovering an activity bar item shows its label in
+  `editorHoverWidget` colours after 1.5 s, and moving to the next item
+  shows that item's hover at once.
+- A pane body that overflows under Modern UI shows an 8px thumb in
+  `scrollbarSlider.background`, which darkens while dragged.
+- Opening a menu over the editor under Modern UI shows the editor's
+  text blurred through the menu, and switching to a high-contrast theme
+  makes the menu opaque.
+
+---
+
 ## Layout Constants §spec:layout-constants
 
 *Status: complete*
