@@ -955,6 +955,41 @@ void main() {
       expect(find.text('Content a'), findsOneWidget);
     });
 
+    // Upstream closes a tab on a middle-button auxclick anywhere on the tab
+    // (multiEditorTabsControl.ts registerTabListeners), and its click handler
+    // ignores every button but the primary, so the close never activates.
+    testWidgets('middle-clicking a tab requests its close without activating '
+        'it', (tester) async {
+      final requested = <String>[];
+      final activated = <String>[];
+      await pumpHost(
+        tester,
+        tabs: [_tab('a'), _tab('b')],
+        onActiveEditorTabChanged: activated.add,
+        onEditorTabCloseRequested: requested.add,
+      );
+      await tester.tap(find.text('Tab b'), buttons: kMiddleMouseButton);
+      await tester.pump();
+      expect(requested, ['b']);
+      expect(activated, isEmpty);
+      expect(find.text('Content a'), findsOneWidget);
+    });
+
+    testWidgets('without a close handler a middle click does nothing', (
+      tester,
+    ) async {
+      final activated = <String>[];
+      await pumpHost(
+        tester,
+        tabs: [_tab('a'), _tab('b')],
+        onActiveEditorTabChanged: activated.add,
+      );
+      await tester.tap(find.text('Tab b'), buttons: kMiddleMouseButton);
+      await tester.pump();
+      expect(activated, isEmpty);
+      expect(find.text('Tab b'), findsOneWidget);
+    });
+
     Finder closeButtonOf(String id) => find.descendant(
       of: find.byKey(ValueKey('editor-tab-$id')),
       matching: find.byKey(const ValueKey('editor-tab-actions')),
@@ -1627,6 +1662,21 @@ void main() {
         ),
       );
       await pointer.up();
+      await tester.pumpAndSettle();
+      expect(tabOf(visible), findsNothing);
+      expect(position(tester).pixels, 300);
+    });
+
+    testWidgets('closing a tab with a middle click leaves the strip where it '
+        'is', (tester) async {
+      await pumpHost(tester, tabIds: ids(20));
+      await wheel(tester, const Offset(0, 300));
+      expect(position(tester).pixels, 300);
+
+      final visible = ids(20).firstWhere(
+        (id) => tester.getRect(tabOf(id)).left > tester.getRect(viewport).left,
+      );
+      await tester.tap(tabOf(visible), buttons: kMiddleMouseButton);
       await tester.pumpAndSettle();
       expect(tabOf(visible), findsNothing);
       expect(position(tester).pixels, 300);
