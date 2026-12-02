@@ -2529,8 +2529,11 @@ host-selectable through the controlled/uncontrolled seam above
 `onPanelAlignmentChanged`): `center` spans the editor only (both side
 bars run full height past it — the §spec:workbench-layout default),
 `justify` spans the full width (neither side bar runs past it), `left`
-abuts the left edge's side bar (which runs full height) and spans the
-rest, and `right` mirrors `left`.
+extends under the left edge's side bar to the window's left edge while
+the right edge's side bar runs full height, and `right` mirrors `left`.
+The value names the edge the panel reaches, matching VS Code's
+`adjustPartPositions` in `layout.ts`, which keeps a bar beside the
+editor (inside the panel's band) only on the edge the alignment names.
 
 **Why re-parenting, not a layout solver.** Each alignment reduces to one
 question per screen edge: does that edge's bar group run full height
