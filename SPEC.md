@@ -1981,6 +1981,189 @@ path adopts it with no model change.
 
 ---
 
+## Context Menus §spec:context-menus
+
+*Status: not started*
+
+Right-clicking the workbench chrome does nothing. In VS Code every
+chrome surface opens a context menu: an activity bar item offers to
+hide it, a pane header lists the views it can show, an editor tab
+offers Close Others and Close to the Right. An operator who reaches for
+those finds nothing, and a host that wants them builds its own menu
+widget and gesture handling per surface, which drifts from the menu
+bar's look.
+
+`workbench_shell` opens a context menu on each chrome surface. The host
+supplies the entries for its own commands, the shell appends the
+built-in entries it implements, and one shell widget draws every menu.
+
+**Surfaces and built-in entries** (upstream's
+[`compositeBarActions.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/compositeBarActions.ts),
+[`compositeBar.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/compositeBar.ts),
+[`viewDescriptorService.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/services/views/browser/viewDescriptorService.ts),
+[`editor.contribution.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/editor.contribution.ts)):
+
+| Surface | Built-in entries, in upstream order | Host entries |
+|---|---|---|
+| Activity bar item | Hide '{name}'; Hide Badge or Show Badge (§spec:activity-bar-badges); then the empty-area menu | Before the built-ins |
+| Activity bar empty area | One check entry per container, checked when shown | After the built-ins |
+| Pane header | Hide '{view}'; then one check entry per view in the container (§spec:view-container-title) | After the built-ins |
+| View container title | One check entry per view | After the built-ins |
+| Panel tab | Hide '{name}'; Hide Badge or Show Badge; then the empty-area menu | Before the built-ins |
+| Panel tab strip empty area | One check entry per panel tab; Hide Panel | After the built-ins |
+| Editor tab | Close, Close Others, Close to the Right, Close Saved, Close All | After the built-ins |
+
+A built-in entry is disabled where upstream disables it: Hide on the
+last shown activity bar item or the last visible view, Close Others
+with one tab open, Close to the Right on the last tab.
+
+**Entries reuse the menu model.** Host entries are `WorkbenchMenuEntry`
+trees (§spec:menu-model), and their enable state comes from the
+intent's `Action` like every menu entry (§spec:action-dispatch). A
+context menu and the View menu therefore render, dispatch and disable
+the same way, and a host learns one entry model.
+
+**Why the shell supplies the built-ins**: each built-in acts on state
+the shell already owns: container and view visibility
+(§spec:layout-state-persistence), badge visibility and tab closing
+(§spec:editor-tabs). A host could only reimplement them, and would then
+own a second copy of the shell's rules about what may be hidden.
+
+**Gestures**: a secondary click, the keyboard context-menu key and
+Shift+F10 open the menu. A pointer-opened menu anchors at the pointer.
+An activity bar item's menu anchors at the item's bottom centre, as
+upstream does. A keyboard-opened menu anchors at the focused element.
+
+**Rendering**: the context menu is the in-window menu the menu bar uses
+on Windows and Linux (§spec:menu-bar), on every platform. Upstream uses
+the OS popup only under its native-menu setting; the in-window menu is
+upstream's default with its custom title bar, and keeps the menu themed
+on macOS.
+
+**Rejected alternative: a command registry**: VS Code contributes
+entries through string menu ids and when-clauses. The shell already
+rejected a string-id command registry for intents (§spec:action-dispatch);
+a per-surface entry list is the same choice applied to context menus.
+
+**Out of scope**: entries that need features the shell lacks. These are
+Move To and Reset Location (moving containers between parts), Configure
+Keybinding, editor split, group and new-window entries, and the
+activity bar's position, size and Accounts entries.
+
+**Observable behavior**:
+
+- Right-clicking an activity bar item opens a menu below it whose first
+  built-in entry is "Hide '{name}'"; choosing it removes the item from
+  the bar, and the empty-area entry for that container shows unchecked.
+- Right-clicking a pane header lists every view in the container with
+  its visibility checked, and "Hide '{view}'" is disabled when that view
+  is the only one shown.
+- Right-clicking the only open editor tab shows Close Others disabled.
+- A host entry added to a surface appears in that surface's menu and
+  dispatches its intent when chosen.
+
+---
+
+## Activity Bar Badges, Overflow and Order §spec:activity-bar-items
+
+*Status: not started*
+
+The activity bar cannot tell the operator that a container needs
+attention, cannot hold more containers than fit its height, and cannot
+be rearranged. VS Code's activity bar shows a count, an icon or a
+progress glyph on an item; moves the items that do not fit into a "…"
+menu; and lets the operator drag items into a new order and hide the
+ones they never use, keeping that arrangement across restarts. The
+panel's tab strip shares all four behaviours, because upstream builds
+both from one composite bar
+([`compositeBar.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/compositeBar.ts)).
+
+### Badges §spec:activity-bar-badges
+
+- An activity bar item and a panel tab each accept an optional
+  `WorkbenchBadge`: a number, an icon, or progress
+  ([`activity.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/services/activity/common/activity.ts)).
+  `PanelTabBadge` is deprecated in favour of it.
+- A number of 0 shows no badge. Numbers above 999 render as thousands
+  ("1K", or "1K+" when not exact), never "99+".
+- An icon badge carries an optional severity. Warning and error badges
+  resolve `activityWarningBadge.*` and `activityErrorBadge.*`; other
+  badges resolve `activityBarBadge.*` on the activity bar and
+  `panelTitleBadge.*` on panel tabs, falling back to `badge.*`.
+- A progress badge shows the sync glyph after 300 ms and holds for at
+  least 300 ms, so a short task does not flicker it.
+- The badge sits at the item's top-right on the activity bar and inline
+  after the label on a panel tab, at upstream's geometry for the
+  density and the Modern UI treatment
+  ([`activityaction.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/activitybar/media/activityaction.css),
+  [`paneCompositePart.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/media/paneCompositePart.css)).
+  A number badge's value also reaches the item's tooltip and semantics
+  label.
+- The operator can hide an item's badge from its context menu
+  (§spec:context-menus); the choice persists.
+
+### Overflow §spec:activity-bar-overflow
+
+- When the bar is too short for every shown item, the items that do not
+  fit leave the bar and a "…" item ("Additional Views") takes the last
+  slot.
+- The active item never overflows; when it would, the item before it
+  overflows instead
+  ([`compositeBar.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/compositeBar.ts)).
+- The "…" menu lists the overflowing items in bar order, marks the
+  active one, and appends a number badge's value to its label as
+  " (n)". Choosing an entry activates that container.
+- The panel tab strip overflows the same way, measuring tab widths
+  instead of fixed slots.
+
+### Order and visibility §spec:activity-bar-order
+
+- The operator drags an activity bar item or a panel tab to a new
+  position. The leading or trailing 40% of a target item places the
+  dragged item before or after it, and a 2px drop indicator in
+  `activityBar.dropBorder` or `panel.dropBorder` marks the position.
+- Hiding an item removes it from the bar and its overflow; the
+  empty-area context menu shows it again. Hiding the active item
+  activates the first shown item. The last shown item cannot be hidden.
+- Order, hidden items and hidden badges are part of
+  `WorkbenchLayoutState` (§spec:layout-state-persistence), keyed by
+  item id, for the activity bar and the panel separately. They persist
+  the way pane order and visibility already persist: the host stores
+  the serialized state and hands it back at startup, and reconciliation
+  drops ids the host no longer declares and admits new ones in their
+  declared order. Upstream keeps the same data in its
+  `workbench.activity.pinnedViewlets2` and
+  `workbench.panel.pinnedPanels` storage
+  ([`paneCompositeBar.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/paneCompositeBar.ts)).
+- A host that drives order itself takes the controlled seam instead, as
+  for pane order (§spec:view-stack).
+
+**Why in the layout state rather than a new seam**: order and
+visibility of activity bar items are arrangement state of the same kind
+as pane order and visibility, which `WorkbenchLayoutState` already
+carries. One serialized value keeps a host's persistence to one read
+and one write, and the shell's tolerant deserialization lets state
+written before these fields existed rehydrate unchanged.
+
+**Out of scope**: dragging a container to another part, dragging a view
+onto the activity bar to create a container, and the Accounts and
+Manage items at the bottom of the bar.
+
+**Observable behavior**:
+
+- An item given a number badge of 5 shows "5" at its top-right; a badge
+  of 1200 shows "1K+".
+- Shrinking the window until three items no longer fit moves them into
+  the "…" menu, and the active item stays on the bar.
+- Dragging the third item above the first reorders the bar, and the
+  serialized layout state reflects the new order; rehydrating it
+  restores that order.
+- Hiding an item through its context menu removes it; the serialized
+  state records it as hidden, and choosing it in the empty-area menu
+  brings it back in its previous position.
+
+---
+
 ## Form Controls Are Themed, Not Owned §spec:form-controls-not-owned
 
 *Status: complete*
@@ -3369,6 +3552,189 @@ the section that forces each one records it:
   `textLink.activeForeground`, and hovering an unselected segment fills
   it with `inputOption.hoverBackground`.
 
+## High Contrast Themes §spec:high-contrast
+
+*Status: not started*
+
+An operator who relies on high contrast gets no help from the
+workbench today. A VS Code theme typed `hc-black` or `hc-light` loads as
+an ordinary dark or light theme, so every colour the theme leaves unset
+falls back to a low-contrast default, part borders vanish, and active
+and hovered items are marked by subtle fills that high-contrast users
+cannot see. The OS high-contrast setting is ignored.
+
+`workbench_shell` supports VS Code's four theme types (dark, light,
+high-contrast dark, high-contrast light) and draws the chrome the way
+VS Code draws it in high contrast: borders and outlines instead of
+fills.
+
+**Why the shell owns it**: high contrast is an accessibility mechanism,
+not a palette. Most of it lives in defaults and drawing rules no host
+can supply. VS Code's two bundled high-contrast themes set fewer than
+15 workbench colours each and use no `include`
+([`hc_black.json`](https://github.com/microsoft/vscode/blob/1.148.0/extensions/theme-defaults/themes/hc_black.json),
+[`hc_light.json`](https://github.com/microsoft/vscode/blob/1.148.0/extensions/theme-defaults/themes/hc_light.json)).
+Everything else comes from the colour registry's high-contrast
+defaults, about half of which differ from the dark and light ones
+([`colorUtils.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/platform/theme/common/colorUtils.ts)).
+The outline rules live in the parts' own theming code. A host that only
+loads a theme file therefore cannot produce a high-contrast workbench.
+
+**Theme type**: a theme's type comes from its VS Code base type
+(`vs`, `vs-dark`, `hc-black`, `hc-light`), as upstream's
+[`colorThemeData.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/services/themes/common/colorThemeData.ts)
+maps it. High-contrast dark counts as dark wherever the shell asks only
+for brightness. Every `WorkbenchTheme` default resolves per type, from
+the registry's `{dark, light, hcDark, hcLight}` row for that key.
+
+**Contrast tokens**: `WorkbenchTheme` carries `contrastBorder` and
+`contrastActiveBorder`. Both are unset outside high contrast. In high
+contrast `contrastBorder` defaults to #6FC3DF (dark) or #0F4A85
+(light), and `contrastActiveBorder` defaults to `focusBorder`. Chrome
+borders whose registry default is `contrastBorder` in high contrast
+(`activityBar.border`, `sideBar.border`, `panel.border`,
+`statusBar.border`, `tab.border`, `editorGroupHeader.border`,
+`surface.border` and others) resolve to it.
+
+**Drawing rules**: a set `contrastActiveBorder` switches the chrome from
+fills to outlines, as upstream's theming participants do:
+
+| Surface | Active or checked | Hover | Other |
+|---|---|---|---|
+| Activity bar item | 1px solid outline | 1px dashed outline | Active indicator hidden while the bar is unfocused |
+| Editor tab | 1px solid outline, inset 5px | 1px dashed outline | Selected but inactive: dotted; tab actions always visible |
+| Panel and sidebar title tabs | 1px solid outline | 1px dashed outline | |
+| Status bar item | 1px solid outline when pressed | 1px dashed outline | No pressed fill |
+| Toolbar and action buttons | | `toolbar.hoverOutline`, dashed | No hover fill |
+| Menu rows | | `menu.selectionBorder`, dashed | |
+
+Sources: [`activitybarPart.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/activitybar/activitybarPart.ts),
+[`multiEditorTabsControl.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/multiEditorTabsControl.ts),
+[`paneCompositePart.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/media/paneCompositePart.css),
+[`statusbarpart.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/statusbar/media/statusbarpart.css).
+
+Under Modern UI the shell keeps the corner radii and drops what high
+contrast cannot use: tab fills and shadows, frosted glass, and
+translucent sash grips, which draw in opaque `foreground`
+([`contrib/modernUI`](https://github.com/microsoft/vscode/tree/1.148.0/src/vs/workbench/contrib/modernUI)).
+
+**Bundled themes**: the shell bundles "Dark High Contrast" and "Light
+High Contrast", flattened from VS Code's theme files under the same MIT
+licence as the other bundled themes (§spec:theming).
+
+**OS signal**: `WorkbenchThemeController` takes a high-contrast flag
+alongside platform brightness (§spec:platform-brightness-sync). While
+the theme mode follows the system and the flag is set, the active theme
+is the preferred high-contrast theme of the current brightness, mirroring
+VS Code's `window.autoDetectHighContrast`, which defaults to on
+([`themeConfiguration.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/services/themes/common/themeConfiguration.ts)).
+The controller reads Flutter's `AccessibilityFeatures.highContrast` by
+default. Flutter's Windows and Linux embedders report it; the macOS
+embedder does not, so a macOS host that wants the signal reads
+**Increase contrast** itself and sets the flag. A platform channel is
+the host's to own, because the shell carries no native code
+(§spec:capability-boundary).
+
+**Why outlines are keyed on a token, not on the theme type**: upstream
+switches its participants on whether `contrastActiveBorder` resolves,
+not on the theme type. A dark theme that sets `contrastActiveBorder`
+gets outlines too, and a high-contrast theme keeps them however it is
+labelled. Keying on the token keeps the shell's behaviour identical for
+any theme a host loads.
+
+**Out of scope**: list and tree rows, because the shell ships no list
+primitive (§spec:capability-boundary).
+
+**Observable behavior**:
+
+- Loading Dark High Contrast renders 1px `contrastBorder` lines between
+  the activity bar, sidebar, editor, panel and status bar, and white
+  foreground text.
+- In high contrast the active activity bar item carries a solid outline
+  and no fill, and hovering an inactive item draws a dashed outline.
+- With the theme mode on system and the high-contrast flag set, the
+  workbench switches to the preferred high-contrast theme within one
+  frame, and clearing the flag restores the previous theme.
+- A theme typed `hc-light` resolves unset keys from high-contrast light
+  defaults, not light ones.
+
+---
+
+## Hovers, Scrollbars and Frosted Glass §spec:overlay-chrome
+
+*Status: not started*
+
+Three pieces of chrome render as Flutter defaults, not as VS Code
+draws them. Tooltips are unthemed Material tooltips that appear with
+no delay and ignore the theme's hover colours. Scrollbars in pane
+bodies and menus are Material scrollbars at Material sizes and colours.
+Under Modern UI, menus, hovers and notifications are opaque where
+upstream blurs the workbench behind them. Each one breaks the theme
+the host loaded.
+
+### Hovers §spec:hovers
+
+- Shell chrome that shows a tooltip (activity bar items, pane and
+  title actions, tabs, status bar items, the notification bell) shows
+  VS Code's hover: `editorHoverWidget.background`,
+  `editorHoverWidget.foreground` and a 1px `editorHoverWidget.border`,
+  at the shell's widget radius.
+- The hover appears after VS Code's `workbench.hover.delay` default:
+  1500 ms on macOS and 500 ms on Windows and Linux
+  ([`workbench.contribution.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/workbench.contribution.ts)).
+  Once one hover is showing, moving to a neighbouring item shows its
+  hover without the delay.
+- The host's own Material tooltips take the same colours through
+  `applyWorkbenchChrome` (§spec:chrome-material-theming).
+
+### Scrollbars §spec:scrollbars
+
+- Scrollbars in shell-owned scroll regions (pane bodies, menus, the
+  notification center, overflowing tab strips) are 10px, and 8px under
+  Modern UI
+  ([`scrollableElement.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/scrollbar/scrollableElement.ts),
+  [`modernUI.contribution.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/modernUI.contribution.ts)).
+- The thumb resolves `scrollbarSlider.background`, then
+  `scrollbarSlider.hoverBackground` on hover and
+  `scrollbarSlider.activeBackground` while dragged. A region scrolled
+  away from its top draws `scrollbar.shadow` along its top edge.
+- The host's Material scrollbars take the same theme through
+  `applyWorkbenchChrome`.
+
+### Frosted glass §spec:frosted-glass
+
+- Under Modern UI, menus, hovers, notification toasts and the
+  notification center draw their background at 80% opacity over a 12px
+  blur of the workbench behind them
+  ([`frostedGlass.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/modernUI/browser/media/frostedGlass.css),
+  [`layoutService.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/services/layout/browser/layoutService.ts)).
+- Upstream enables the effect by default with Modern UI. It turns it off
+  in high contrast (§spec:high-contrast) and when the OS asks for
+  reduced transparency. The shell turns it off in high contrast and when
+  the host reports reduced transparency, because Flutter exposes no
+  such signal. The host can also turn
+  it off through the surface treatment.
+
+**Why the shell owns these**: each is drawn by shell widgets from
+theme keys the shell already resolves. A host cannot restyle the
+tooltip on an activity bar item or the scrollbar inside a pane body.
+
+**Out of scope**: rich hover content (markdown, actions, pinning), and
+the editor's own scrollbars, which belong to the host's editor.
+
+**Observable behavior**:
+
+- On macOS, hovering an activity bar item shows its label in
+  `editorHoverWidget` colours after 1.5 s, and moving to the next item
+  shows that item's hover at once.
+- A pane body that overflows under Modern UI shows an 8px thumb in
+  `scrollbarSlider.background`, which darkens while dragged.
+- Opening a menu over the editor under Modern UI shows the editor's
+  text blurred through the menu, and switching to a high-contrast theme
+  makes the menu opaque.
+
+---
+
 ## Layout Constants §spec:layout-constants
 
 *Status: complete*
@@ -3977,13 +4343,6 @@ excluded here, to be specified separately rather than absorbed:
   The Modern UI look suppresses part shadows for a flat surface while
   preserving floating-overlay shadows. The package's shadow story is
   unaudited against either.
-- *The notification row height.* One of the three metrics
-  `modernUI.contribution.ts` sets in code rather than CSS: it swaps
-  `DEFAULT_NOTIFICATION_ROW_HEIGHT` (42) for
-  `COMPACT_NOTIFICATION_ROW_HEIGHT` (34). Both size a row in the
-  notification center's virtualized list, which gives every row the same
-  height; the shell's cards size to their content and carry no row
-  constant to tighten. Excluded for want of the quantity, not on balance.
 - *Row insets inside a pane body.* Upstream insets list rows so a row's
   hover fill stops short of the pane edge. The shell ships no list or
   tree primitive and a pane body is host content
@@ -4044,104 +4403,188 @@ excluded here, to be specified separately rather than absorbed:
 
 ## Notification Center §spec:notification-center
 
-*Status: complete*
+*Status: in progress*
 
-Application events need non-blocking, non-modal user feedback
-for outcomes that do not warrant a dialog: file saved, profile
-imported, operation failed, background task finished. Flutter's
-`ScaffoldMessenger.showSnackBar` renders a single full-width
-bar at the bottom of the window, blocks the status bar, uses
-severity-incorrect colours, and dismisses previous events on
-every new one — a burst of three events shows only the last.
+Application events need non-blocking, non-modal feedback for outcomes
+that do not warrant a dialog: file saved, profile imported, operation
+failed, background task finished. Flutter's
+`ScaffoldMessenger.showSnackBar` renders one full-width bar that covers
+the status bar and replaces the previous event on every new one, so a
+burst of three events shows only the last. A toast that times out is
+also gone for good: an operator who looked away never learns that an
+operation failed.
 
-`workbench_shell` owns a notification center modelled on VS
-Code's: stacked toast cards anchored bottom-right, severity-keyed
-dismissal, an injected `NotificationService`, and a separate
-progress-controller API for long-running tasks.
+`workbench_shell` owns VS Code's notification system: a **center** that
+holds every notification until it is cleared, **toasts** that briefly
+surface new arrivals over the workbench, and a **bell** in the status
+bar that opens the center and signals unseen arrivals. The center is
+the record; a toast is a transient view of one center entry
+([`notificationsCenter.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsCenter.ts),
+[`notificationsToasts.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsToasts.ts)).
 
-**Why in `workbench_shell`**: the notification center is generic
-workbench chrome. Any host building on the shell needs the same
-stacked-toast affordance with the same severity semantics. The boundary test applies: no host-specific types
-cross the API — `NotificationSeverity`, `String` message,
-optional `List<NotificationAction>` only.
+**Why in `workbench_shell`**: notifications are generic workbench
+chrome. Every host on the shell needs the same toast, center and bell
+with the same severity semantics. No host-specific type crosses the
+API: a severity, a message, optional actions, an optional source label
+and optional progress.
 
-**Why an injected service, not a widget API**: hosts should not
-plumb `Overlay` or `GlobalKey`s. `NotificationService` is a
-shell-provided `ChangeNotifier`; hosts mount a single
-`NotificationHost` widget inside `WorkbenchLayout` and call
-`context.read<NotificationService>().show(...)` anywhere in the
-subtree. This mirrors `ScaffoldMessenger`'s ergonomics without
-requiring a `Scaffold`. The service extends `ChangeNotifier`
-because the host widget subscribes to it; descendant hosts that
-only call `show` get `ChangeNotifierProvider.value` plumbing
-without observable rebuilds.
+**Why an injected service, not a widget API**: hosts do not plumb
+`Overlay` or `GlobalKey`s. `NotificationService` is a shell-provided
+`ChangeNotifier`; the host mounts one `NotificationHost` inside
+`WorkbenchLayout` and calls `show` from anywhere in the subtree, with
+`ScaffoldMessenger`'s ergonomics and no `Scaffold`.
 
-**Why a stack rather than a queue**: a burst of events (three
-file writes completing in quick succession) is not transient
-noise — each is a distinct outcome the operator may need to
-see. Stacking preserves them; a queue would hide all but the
-current event and defeat the system's purpose.
+**Why a center rather than a longer toast stack**: a burst of events is
+not noise; each is an outcome the operator may need later. Upstream
+keeps every notification in the center and shows at most three as
+toasts, so the screen stays clear and nothing is lost. A stack that
+collapses its overflow into a "+N more" card keeps everything on screen
+instead, which covers the editor during a burst and still drops a toast
+for good once it times out.
 
-**Why separate `showProgress` from `show`**: progress has a
-controller-shaped lifecycle (mutable value, cancel affordance,
-terminal `complete`/`fail`) that doesn't fit the fire-and-forget
-shape of severity toasts. VS Code's `window.withProgress`
-separates them for the same reason; Apple's Live Activities
-split from `UNUserNotification` on the same boundary. Windows
-AppNotifications unifies them but recommends *replacing* on
-completion as a workaround for the unified shape. A separate
-controller keeps `show` trivial for the common case and gives
-progress callers exactly the affordances they need.
+### Model §spec:notification-model
 
-**Dismissal policy by severity**:
+- **Severity** is `info`, `warning` or `error`, VS Code's three visible
+  severities ([`severity.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/common/severity.ts)).
+  It selects the icon (`Codicons.info`, `Codicons.warning`,
+  `Codicons.error`), the icon colour and the toast timeout.
+- **Progress is orthogonal to severity.** Any notification may carry
+  progress: indeterminate, or a total with work reported against it.
+  Finishing progress hides the bar and changes nothing else; the
+  message and severity change only when the caller changes them
+  ([`notifications.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/common/notifications.ts)).
+- **Order**: the newest notification comes first, in the center and in
+  the toast stack.
+- **Deduplication**: showing a notification equal to one already
+  present closes the old one and adds the new one at the top. Two
+  notifications are equal when both carry the same host-supplied id, or,
+  when neither carries one, when source, message and primary-action
+  labels match. A notification with progress is never equal to another.
+- **Sticky**: a notification is sticky when the caller marks it so,
+  when it is an error with primary actions, or while its progress is
+  active. A sticky toast never times out.
+- **Priority**: a `silent` notification goes to the center without a
+  toast. Every other notification is eligible for a toast.
+- **Source**: an optional label, shown as "Source: {label}" when the
+  entry is expanded.
+- **Actions**: primary actions render as buttons, the first one
+  prominent. Secondary actions sit behind a "More Actions…" button
+  that opens a menu. Invoking an action closes the notification unless
+  the action is marked `keepOpen`.
 
-| Severity | Lifetime |
-|---|---|
-| `info`, `success` | Auto-dismiss after 6 s of uninterrupted, non-hover, window-focused time |
-| `warning`, `error` | Persist until operator or host dismisses |
-| `progress` | Persist until controller's `complete`/`fail` (or operator `cancel` on cancellable) |
+### Toasts §spec:notification-toasts
 
-Hover and window-focus pauses prevent a card fired during a
-context switch from ticking down invisibly while the operator
-is in another app. The pause persists `AppLifecycleState.inactive`
-and `paused`; `resumed` resumes from the remaining duration.
+- When a notification is added and neither the center nor Do Not
+  Disturb suppresses it, a toast appears bottom-right above the status
+  bar, sliding up and fading in over 300 ms.
+- At most three toasts are visible, newest on top. The stack takes at
+  most 0.618 of the available height. At most three toasts are added
+  per 800 ms; later arrivals in that window go to the center only.
+- A toast times out after 10 s for info, 12 s for warning and 15 s for
+  error. When the timer fires, the toast stays if it is sticky, hovered
+  or focused, or if the window is unfocused; it re-arms and checks
+  again later.
+- A toast that times out leaves the screen and stays in the center.
+  Closing a toast from its close button removes the notification.
+- Opening the center removes every toast, and no toast appears while
+  the center is open.
 
-**Theming**: `WorkbenchTheme` carries notification tokens — card
-background, border, foreground, severity-keyed accent (reusing
-the existing `infoForeground`, `successForeground`, etc.
-tokens), action-button colours, progress track and fill. No
-widget reads host palettes directly.
+### Center §spec:notification-center-panel
 
-**Action invocation**: tapping a `NotificationAction` invokes
-its callback and dismisses the card in the same frame —
-terminal interaction matching VS Code. Hosts that want to keep
-state visible after an action post a follow-up card from inside
-the callback. No sticky-action flag.
+- The center opens over the workbench at the bottom-right corner, above
+  the status bar, at most 450 px wide and 400 px tall, and never taller
+  than the window allows.
+- Its header reads "NOTIFICATIONS", or "NO NEW NOTIFICATIONS" when
+  empty, and carries Clear All, a Do Not Disturb toggle and Hide.
+  Clear All closes every notification whose progress is not active,
+  and is disabled when nothing qualifies.
+- Each row shows the severity icon, the message and, on hover or
+  focus, a close button. A row with secondary content expands and
+  collapses to reveal the source, the action buttons and the full
+  message. Active progress removes the close affordance.
+- Rows are 42 px tall, and 34 px under Modern UI
+  ([`notificationsViewer.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsViewer.ts)).
+- Removing the last notification hides the center.
+- Escape closes the center or, with the center closed, hides the
+  toasts. Delete (Cmd+Backspace on macOS) closes the focused
+  notification; Left and Right collapse and expand it; Space and Enter
+  toggle it. The shell publishes intents for showing, hiding and
+  toggling the center and for clearing all notifications
+  (§spec:action-dispatch), so a host can bind VS Code's
+  Cmd/Ctrl+K Cmd/Ctrl+Shift+N chord or any other key.
+
+### Status bar bell §spec:notification-bell
+
+- When a `NotificationHost` is mounted, the status bar renders a bell
+  as its trailing-most item. Clicking it toggles the center.
+- The bell reads `Codicons.bell`, or `Codicons.bellDot` while unseen
+  notifications or active progress exist; under Do Not Disturb it reads
+  `Codicons.bellSlash` or `Codicons.bellSlashDot`. It shows no count.
+- Its tooltip states the count: "No Notifications", "No New
+  Notifications", "1 New Notification" or "{n} New Notifications",
+  with "({n} in progress)" appended when progress is active; "Hide
+  Notifications" while the center is open; "Do Not Disturb Mode is
+  Enabled" under Do Not Disturb
+  ([`notificationsStatus.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsStatus.ts)).
+- The unseen count rises with each arrival while the center is closed
+  and resets when the center opens or closes.
+
+### Do Not Disturb
+
+Under Do Not Disturb only errors toast; everything else goes to the
+center without a toast. The mode is host-persistable through the same
+seed-plus-commit seam as other workbench state: the service takes an
+initial value and reports changes, and the host stores it. Per-source
+filters stay out of scope until a host needs them.
+
+### Compatibility with the toast-stack API
+
+The center keeps the public API source-compatible
+(§spec:capability-boundary):
+
+- `NotificationSeverity.success` is deprecated and renders as `info`.
+- `NotificationSeverity.progress` is deprecated. `showProgress` returns
+  a controller over a notification that carries progress, at `info`
+  severity unless the caller says otherwise.
+- `NotificationProgressController.complete(successMessage:)` finishes
+  the progress and, when given a message, replaces the message.
+  `fail(message)` finishes the progress, raises the severity to `error`
+  and replaces the message. Both leave the notification in the center,
+  as upstream's `updateSeverity` and `updateMessage` do.
+- A cancellable progress notification carries a Cancel primary action.
+
+The "+N more" summary card, the floating Clear All button and the
+severity stripe have no upstream counterpart and do not render.
+
+**Theming**: the center, toasts and bell resolve VS Code's own keys
+with upstream's fallback chains: `notifications.background` and
+`notifications.foreground` fall back to `editorWidget.*`;
+`notificationCenter.border` and `notificationToast.border` to
+`widget.border` (`contrastBorder` in high contrast);
+`notificationCenterHeader.*`, `notifications.border`,
+`notificationLink.foreground` and the three
+`notifications*Icon.foreground` keys to their registered defaults
+([`theme.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/common/theme.ts)).
+Action buttons resolve `button.*`. Modern UI changes geometry only:
+the center and toasts sit 8 px from the right and 36 px from the
+bottom, and round at the card tier (§spec:modern-ui-surfaces).
+
+**Out of scope**: the toast and center position setting (upstream's
+top-right and bottom-left placements), per-source Do Not Disturb, and
+the accessibility-mode "accept primary action" command.
 
 **Observable behavior**:
 
-- `show(severity, message)` causes a themed card to appear
-  bottom-right within one frame. Successive calls stack
-  vertically, newest at the bottom.
-- Auto-dismiss timers pause on hover, on window-unfocus, or
-  while the operator has any card hovered. Persistent
-  severities and in-flight progress cards have no timer.
-- The notification stack renders above all workbench surfaces
-  (sidebar, editor, bottom panel, status bar) but below
-  platform modals (dialogs, menus).
-- More than five simultaneous cards collapse the oldest
-  non-persistent ones into a "+N more" summary at the top of
-  the visible stack; tapping expands the hidden cards into a
-  scrollable list. Persistent cards (warning, error, progress)
-  fill visible slots first and push transient cards into the
-  summary.
-- `showProgress(...)` returns a `NotificationProgressController`
-  whose `report` updates the live card in place (same id, no
-  re-stacking), `complete(successMessage:)` converts the card
-  to a 6-second success toast, `fail(message)` converts to a
-  persistent error toast, and `cancellation` resolves when the
-  operator presses the cancel affordance or the card is
-  dismissed externally.
+- `show(severity, message)` adds an entry to the center and, unless
+  suppressed, a toast on top of the stack within one frame.
+- A fourth simultaneous toast pushes the oldest toast off screen; that
+  notification stays in the center.
+- An info toast left alone in a focused window disappears after 10 s,
+  and the bell shows a dot until the center is opened.
+- Clicking the bell opens the center, clears every toast and resets the
+  dot.
+- Calling `complete()` on a progress controller removes the progress
+  bar and leaves the notification in the center at its severity.
 
 ---
 
