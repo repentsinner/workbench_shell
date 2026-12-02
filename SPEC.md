@@ -947,9 +947,9 @@ always visible — matching VS Code's always-shown composite title toolbar.
   Conflating them loses the hidden state and breaks the visible-view-count
   collapsibility derivation.
 - *Right-click context menu only, no `⋯` button.* VS Code offers both; the
-  button is the discoverable affordance. Opening the same menu on title
-  right-click (VS Code `MenuId.ViewContainerTitleContext`) is consistent but
-  secondary — the `⋯` button is the deliverable.
+  button is the discoverable affordance. The title's right-click menu is
+  upstream's separate `MenuId.ViewContainerTitleContext`, which lists the
+  view toggles and host entries (§spec:context-menus).
 
 **Observable behavior**:
 
@@ -2071,6 +2071,25 @@ an affordance the canon lacks (§spec:editor-tab-rendering). The host
 supplies a tab's entries through `WorkbenchEditorTab.contextMenuEntries`.
 A secondary click opens the menu without activating the tab, as
 upstream's mouse-down handler ignores every button but the primary.
+
+**Pane header and container title entries** port the
+`toggleVisibility` and `removeView` actions of
+`viewDescriptorService.ts`. A pane header lists "Hide '{view}'", then
+one check entry per view in the container, then the host's entries
+from `WorkbenchViewDescriptor.contextMenuEntries`. A container title
+lists the check entries, then the host's entries from
+`WorkbenchViewContainerSpec.titleContextMenuEntries`, which stay
+separate from the `⋯` menu's `titleOverflowEntries` as upstream keeps
+`ViewContainerTitleContext` apart from the title menu. Each entry
+names the view by its Views label (§spec:view-container-title). Hide
+and every check entry share upstream's precondition: the view can
+toggle visibility, and it is hidden or is not the only view shown.
+Each acts through the visibility seam of
+§spec:view-container-title, so a controlled view reports the change
+rather than hiding. A secondary side bar's title row holds member
+tabs, whose menu belongs to the tabs rather than the container, so it
+opens none. A `WorkbenchViewContainer` outside a `WorkbenchLayout`
+owns no visibility, so its headers offer the host's entries alone.
 
 **Entries reuse the menu model.** Host entries are `WorkbenchMenuEntry`
 trees (§spec:menu-model), and their enable state comes from the

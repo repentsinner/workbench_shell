@@ -6,6 +6,7 @@ import 'activity_bar_item.dart';
 import 'codicons.dart';
 import 'layout_constants.dart';
 import 'theming/hover_style.dart';
+import 'workbench_context_menu.dart';
 import 'workbench_editor_tabs.dart';
 import 'workbench_layout_state.dart';
 import 'workbench_sash.dart';
@@ -2451,21 +2452,92 @@ class _Sidebar extends StatelessWidget {
   /// resolved hidden set come from a single `containerBuilder` call.
   Widget _retainedContainer(String id) {
     final spec = containerBuilder(id);
-    return _RetainedContainer(
+    return ViewPaneMenuScope(
       key: ValueKey(id),
-      active: id == activeContainerId,
-      spec: spec,
-      hiddenViewIds: resolvedHidden(id, spec.views),
-      // Seed the container's shell-owned stores from the aggregate slice; sizes
-      // fall back to the spec's per-concern seed when the aggregate has none
-      // (§spec:layout-state-persistence).
-      initialOrder: layoutState.order[id],
-      initialExpanded: layoutState.expanded[id],
-      initialSizes: layoutState.sizes[id] ?? spec.initialSizes,
-      onArrangementChanged: (order, expanded, sizes) =>
-          onContainerArrangementChanged(id, order, expanded, sizes),
+      entriesFor: (view) => _paneHeaderMenu(id, spec.views, view),
+      child: _RetainedContainer(
+        active: id == activeContainerId,
+        spec: spec,
+        hiddenViewIds: resolvedHidden(id, spec.views),
+        // Seed the container's shell-owned stores from the aggregate slice;
+        // sizes fall back to the spec's per-concern seed when the aggregate
+        // has none (§spec:layout-state-persistence).
+        initialOrder: layoutState.order[id],
+        initialExpanded: layoutState.expanded[id],
+        initialSizes: layoutState.sizes[id] ?? spec.initialSizes,
+        onArrangementChanged: (order, expanded, sizes) =>
+            onContainerArrangementChanged(id, order, expanded, sizes),
+      ),
     );
   }
+
+  /// One visibility entry per view in [containerId] (§spec:context-menus),
+  /// upstream's `${id}.toggleVisibility` actions (`viewDescriptorService.ts`):
+  /// checked while the view is shown, titled by its Views label, and operable
+  /// only when the view can toggle visibility and is not the last one shown.
+  List<WorkbenchMenuEntry> _viewToggleEntries(
+    String containerId,
+    List<WorkbenchViewDescriptor> views,
+  ) {
+    final hidden = resolvedHidden(containerId, views);
+    return [
+      for (final view in views)
+        WorkbenchMenuCheckbox(
+          intent: ShellMenuCommandIntent(
+            () => toggleViewVisible(containerId, view, views),
+            enabled: _canToggle(view, views, hidden),
+          ),
+          label: view.menuLabel ?? view.title,
+          checked: !hidden.contains(view.id),
+        ),
+    ];
+  }
+
+  /// Upstream's toggle precondition: `canToggleVisibility && (!isVisible ||
+  /// visibleViewDescriptors.length > 1)`.
+  static bool _canToggle(
+    WorkbenchViewDescriptor view,
+    List<WorkbenchViewDescriptor> views,
+    Set<String> hidden,
+  ) =>
+      view.canHide &&
+      (hidden.contains(view.id) || views.length - hidden.length > 1);
+
+  /// A pane header's context menu (§spec:context-menus): upstream's
+  /// `ViewTitleContext` groups, "Hide '{view}'" (`1_hide`) then the per-view
+  /// entries (`2_toggleVisibility`), followed by the host's entries.
+  List<WorkbenchMenuEntry> _paneHeaderMenu(
+    String containerId,
+    List<WorkbenchViewDescriptor> views,
+    WorkbenchViewDescriptor view,
+  ) {
+    final hidden = resolvedHidden(containerId, views);
+    return [
+      WorkbenchViewMenuTab(
+        intent: ShellMenuCommandIntent(
+          () => toggleViewVisible(containerId, view, views),
+          enabled: _canToggle(view, views, hidden),
+        ),
+        label: "Hide '${view.menuLabel ?? view.title}'",
+      ),
+      const WorkbenchMenuSeparator(),
+      ..._viewToggleEntries(containerId, views),
+      if (view.contextMenuEntries.isNotEmpty) ...[
+        const WorkbenchMenuSeparator(),
+        ...view.contextMenuEntries,
+      ],
+    ];
+  }
+
+  /// The container title's context menu (§spec:context-menus): upstream's
+  /// `ViewContainerTitleContext` per-view entries, then the host's entries.
+  List<WorkbenchMenuEntry> _titleMenu(WorkbenchViewContainerSpec spec) => [
+    ..._viewToggleEntries(activeContainerId, spec.views),
+    if (spec.titleContextMenuEntries.isNotEmpty) ...[
+      const WorkbenchMenuSeparator(),
+      ...spec.titleContextMenuEntries,
+    ],
+  ];
 
   /// The shared composite-title chrome (§spec:view-container-title), the port of
   /// VS Code's single `CompositePart` title area re-rendered for the active
@@ -2490,7 +2562,7 @@ class _Sidebar extends StatelessWidget {
     final labelInset = WorkbenchSurfaceTreatment.partTitleLabelInsetFor(
       modernUI,
     );
-    return Container(
+    final title = Container(
       height: WorkbenchSurfaceTreatment.partTitleHeightFor(modernUI),
       padding: WorkbenchSurfaceTreatment.partTitleInsetFor(modernUI),
       child: Row(
@@ -2527,6 +2599,12 @@ class _Sidebar extends StatelessWidget {
         ],
       ),
     );
+    // The title area opens the container's context menu
+    // (§spec:context-menus). A secondary bar's title row holds member tabs,
+    // whose menu is the composite bar's rather than the container's, so it
+    // opens none.
+    if (tabIds != null) return title;
+    return WorkbenchContextMenuRegion(entries: _titleMenu(spec), child: title);
   }
 
   /// One compact text-label tab per secondary member in the title row
@@ -2722,7 +2800,6 @@ class _RetainedContainer extends StatelessWidget {
   onArrangementChanged;
 
   const _RetainedContainer({
-    super.key,
     required this.active,
     required this.spec,
     required this.hiddenViewIds,
