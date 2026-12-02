@@ -146,28 +146,75 @@ class WorkbenchSurfaceTreatment extends InheritedWidget {
     vertical: WorkbenchLayoutConstants.spacingSize20,
   );
 
+  /// The padding a status bar item's label takes on either side, inside the
+  /// box its hover and press fills cover. `statusbarpart.css` pads the label
+  /// `0 5px`; `statusBar.css` takes it to `spacing.size40` at compact density
+  /// (§spec:status-bar).
+  static EdgeInsets statusBarItemPaddingFor(
+    bool modernUI,
+    WorkbenchLayoutDensity density,
+  ) => modernUI && density == WorkbenchLayoutDensity.compact
+      ? _compactStatusBarItemPadding
+      : _statusBarItemPadding;
+
+  static const _statusBarItemPadding = EdgeInsets.symmetric(
+    horizontal: WorkbenchLayoutConstants.statusBarItemLabelPadding,
+  );
+  static const _compactStatusBarItemPadding = EdgeInsets.symmetric(
+    horizontal: WorkbenchLayoutConstants.spacingSize40,
+  );
+
+  /// The margin a status bar item's label keeps on either side, outside its
+  /// fill, so two neighbouring fills never touch. `statusbarpart.css` gives
+  /// the label `margin: 0 3px`; `statusBar.css` takes it to `spacing.size20`
+  /// at compact density (§spec:status-bar).
+  static EdgeInsets statusBarItemMarginFor(
+    bool modernUI,
+    WorkbenchLayoutDensity density,
+  ) => modernUI && density == WorkbenchLayoutDensity.compact
+      ? _compactStatusBarItemMargin
+      : _statusBarItemMargin;
+
+  static const _statusBarItemMargin = EdgeInsets.symmetric(
+    horizontal: WorkbenchLayoutConstants.statusBarItemMargin,
+  );
+  static const _compactStatusBarItemMargin = EdgeInsets.symmetric(
+    horizontal: WorkbenchLayoutConstants.spacingSize20,
+  );
+
   /// The padding the first leading and last trailing status bar items take in
-  /// place of their own. `floatingPanels.css` zeroes those items' padding and
-  /// pads their labels `0 spacing.size60`, or `spacing.size40` at compact, so
-  /// an edge item's fill starts at the part inset. Null off the treatment,
-  /// where the items keep their own padding (§spec:modern-ui-surfaces).
-  static EdgeInsets? statusBarEdgeItemPaddingFor(
+  /// place of their own; both drop their label margin. `floatingPanels.css`
+  /// zeroes those items' padding and pads their labels `0 spacing.size60`, or
+  /// `spacing.size40` at compact, so an edge item's fill starts at the part
+  /// inset. Base VS Code's `statusbarpart.css` pads their labels 8px
+  /// (§spec:modern-ui-surfaces).
+  static EdgeInsets statusBarEdgeItemPaddingFor(
     bool modernUI,
     WorkbenchLayoutDensity density,
   ) {
-    if (!modernUI) return null;
+    if (!modernUI) return _baseStatusBarEdgeItemPadding;
     return switch (density) {
       WorkbenchLayoutDensity.standard => _modernStatusBarEdgeItemPadding,
       WorkbenchLayoutDensity.compact => _compactStatusBarEdgeItemPadding,
     };
   }
 
+  static const _baseStatusBarEdgeItemPadding = EdgeInsets.symmetric(
+    horizontal: WorkbenchLayoutConstants.statusBarEdgeLabelPadding,
+  );
   static const _modernStatusBarEdgeItemPadding = EdgeInsets.symmetric(
     horizontal: WorkbenchLayoutConstants.spacingSize60,
   );
   static const _compactStatusBarEdgeItemPadding = EdgeInsets.symmetric(
     horizontal: WorkbenchLayoutConstants.spacingSize40,
   );
+
+  /// The padding the first leading and last trailing status bar items keep on
+  /// their outer side, outside their fill. `statusbarpart.css` pads them 2px
+  /// there; `floatingPanels.css` zeroes it, because the part's own inset
+  /// takes its place (§spec:modern-ui-surfaces).
+  static double statusBarEdgeItemOuterPaddingFor(bool modernUI) =>
+      modernUI ? 0 : WorkbenchLayoutConstants.statusBarEdgeItemOuterPadding;
 
   /// The radius a status bar item rounds its fill at, so an item that paints a
   /// background or an ink response reads as a pill rather than a rectangle.

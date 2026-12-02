@@ -172,15 +172,17 @@ void main() {
       // `floatingPanels.css` zeroes the first and last items' own padding and
       // pads their labels `0 size60`, or `size40` at compact. The pill starts
       // at the part inset and the content one label pad further in.
-      for (final (density, inset, labelPad) in [
+      for (final (density, inset, labelPad, itemPad) in [
         (
           WorkbenchLayoutDensity.standard,
           WorkbenchLayoutConstants.spacingSize120,
           WorkbenchLayoutConstants.spacingSize60,
+          WorkbenchLayoutConstants.statusBarItemLabelPadding,
         ),
         (
           WorkbenchLayoutDensity.compact,
           WorkbenchLayoutConstants.spacingSize80,
+          WorkbenchLayoutConstants.spacingSize40,
           WorkbenchLayoutConstants.spacingSize40,
         ),
       ]) {
@@ -214,30 +216,44 @@ void main() {
           inset + labelPad,
           reason: '$density',
         );
-        // An interior item keeps the shell's own item padding.
+        // An interior item keeps the density's own label padding.
         expect(
           content('Second').left - pill('Second').left,
-          WorkbenchLayoutConstants.spacingSize80,
+          itemPad,
           reason: '$density',
         );
       }
     });
 
-    testWidgets('the edge items keep the item padding off the treatment', (
+    testWidgets('the edge items attach to the corner off the treatment', (
       tester,
     ) async {
+      // `statusbarpart.css` pads the first and last items 2px on their outer
+      // side, drops their label margin and pads the label 8px.
       await tester.pumpWidget(
         wrapWithTheme(
-          const WorkbenchStatusBar(
-            leading: [WorkbenchStatusBarItem(label: 'First')],
+          WorkbenchStatusBar(
+            leading: [WorkbenchStatusBarAction(label: 'First', onTap: () {})],
+            trailing: [WorkbenchStatusBarAction(label: 'Last', onTap: () {})],
           ),
           modernUI: false,
         ),
       );
+      final bar = tester.getRect(find.byType(WorkbenchStatusBar));
+      Rect pill(String label) => tester.getRect(
+        find.ancestor(of: find.text(label), matching: find.byType(InkWell)),
+      );
+      const outer = WorkbenchLayoutConstants.statusBarEdgeItemOuterPadding;
+      const labelPad = WorkbenchLayoutConstants.statusBarEdgeLabelPadding;
+      expect(pill('First').left - bar.left, outer);
       expect(
-        tester.getRect(find.text('First')).left -
-            tester.getRect(find.byType(WorkbenchStatusBar)).left,
-        WorkbenchLayoutConstants.spacingSize80,
+        tester.getRect(find.text('First')).left - bar.left,
+        outer + labelPad,
+      );
+      expect(bar.right - pill('Last').right, outer);
+      expect(
+        bar.right - tester.getRect(find.text('Last')).right,
+        outer + labelPad,
       );
     });
 
@@ -257,7 +273,7 @@ void main() {
       tester,
     ) async {
       // The vertical insets come out of the bar's height plus its skirt, which
-      // leaves a 24px content box. Neither the 17px status icon nor the 12px
+      // leaves a 24px content box. Neither the 16px status icon nor the 12px
       // label may outgrow it (§spec:modern-ui-surfaces).
       await tester.pumpWidget(
         wrapWithTheme(
@@ -381,8 +397,11 @@ void main() {
       await tester.pumpWidget(
         wrapWithTheme(WorkbenchStatusBarAction(label: 'Tasks', onTap: () {})),
       );
+      expect(_fill(tester, 'Tasks'), isNull);
+      await hover(tester, find.text('Tasks'));
+      await tester.pump();
       expect(
-        tester.widget<InkWell>(find.byType(InkWell)).hoverColor,
+        _fill(tester, 'Tasks'),
         testWorkbenchTheme.statusBarItemHoverBackground,
       );
     });
@@ -394,33 +413,212 @@ void main() {
         wrapWithTheme(
           WorkbenchStatusBarProblemsItem(
             errorCount: 0,
-            warningCount: 0,
+            warningCount: 1,
             infoCount: 0,
             onTap: () {},
           ),
         ),
       );
+      await hover(tester, find.text('1'));
+      await tester.pump();
       expect(
-        tester.widget<InkWell>(find.byType(InkWell)).hoverColor,
+        _fill(tester, '1'),
         testWorkbenchTheme.statusBarItemHoverBackground,
       );
     });
 
-    testWidgets('a hovered action paints the token as its fill', (
+    testWidgets('Material paints no hover or press overlay of its own', (
       tester,
     ) async {
       await tester.pumpWidget(
         wrapWithTheme(WorkbenchStatusBarAction(label: 'Tasks', onTap: () {})),
       );
-      await hover(tester, find.text('Tasks'));
-      await tester.pumpAndSettle();
-
-      expect(
-        Material.of(tester.element(find.byType(InkWell))),
-        paints..rrect(color: testWorkbenchTheme.statusBarItemHoverBackground),
-      );
+      final overlay = tester.widget<InkWell>(find.byType(InkWell)).overlayColor;
+      for (final state in [WidgetState.hovered, WidgetState.pressed]) {
+        expect(
+          overlay?.resolve({state}),
+          Colors.transparent,
+          reason: '$state',
+        );
+      }
     });
   });
+
+  // `statusbarpart.css` paints `statusBarItem.activeBackground` on
+  // `a:active`, outranking the hover rule, and draws no ripple.
+  group('status bar item press', () {
+    testWidgets('a pressed action paints statusBarItem.activeBackground', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        wrapWithTheme(WorkbenchStatusBarAction(label: 'Tasks', onTap: () {})),
+      );
+      final gesture = await hover(tester, find.text('Tasks'));
+      await gesture.down(tester.getCenter(find.text('Tasks')));
+      await tester.pump();
+      expect(
+        _fill(tester, 'Tasks'),
+        testWorkbenchTheme.statusBarItemActiveBackground,
+      );
+
+      await gesture.up();
+      await tester.pump();
+      expect(
+        _fill(tester, 'Tasks'),
+        testWorkbenchTheme.statusBarItemHoverBackground,
+      );
+    });
+
+    testWidgets('a pressed action draws no ripple', (tester) async {
+      await tester.pumpWidget(
+        wrapWithTheme(WorkbenchStatusBarAction(label: 'Tasks', onTap: () {})),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Tasks')),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        tester.widget<InkWell>(find.byType(InkWell)).splashFactory,
+        NoSplash.splashFactory,
+      );
+      expect(
+        Material.of(tester.element(find.byType(InkWell))),
+        isNot(paints..circle()),
+      );
+      await gesture.up();
+    });
+  });
+
+  group('status bar item geometry', () {
+    // `statusbarpart.css` gives a label `margin: 0 3px; padding: 0 5px`;
+    // `statusBar.css` takes them to `spacing.size20` and `spacing.size40` at
+    // compact density.
+    for (final (name, modernUI, density, margin, padding) in [
+      (
+        'standard',
+        true,
+        WorkbenchLayoutDensity.standard,
+        WorkbenchLayoutConstants.statusBarItemMargin,
+        WorkbenchLayoutConstants.statusBarItemLabelPadding,
+      ),
+      (
+        'compact',
+        true,
+        WorkbenchLayoutDensity.compact,
+        WorkbenchLayoutConstants.spacingSize20,
+        WorkbenchLayoutConstants.spacingSize40,
+      ),
+      (
+        'base treatment',
+        false,
+        WorkbenchLayoutDensity.compact,
+        WorkbenchLayoutConstants.statusBarItemMargin,
+        WorkbenchLayoutConstants.statusBarItemLabelPadding,
+      ),
+    ]) {
+      testWidgets('an interior item takes the $name margin and padding', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          wrapWithTheme(
+            WorkbenchStatusBar(
+              leading: [
+                WorkbenchStatusBarAction(label: 'First', onTap: () {}),
+                WorkbenchStatusBarAction(label: 'Second', onTap: () {}),
+                WorkbenchStatusBarAction(label: 'Third', onTap: () {}),
+              ],
+            ),
+            modernUI: modernUI,
+            density: density,
+          ),
+        );
+        Rect pill(String label) => tester.getRect(
+          find.ancestor(of: find.text(label), matching: find.byType(InkWell)),
+        );
+        final second = pill('Second');
+        final content = tester.getRect(find.text('Second'));
+        // The hover fill is the label's own box: content plus its padding.
+        expect(content.left - second.left, padding);
+        expect(second.right - content.right, padding);
+        // The edge item drops its inner margin; interior neighbours keep a
+        // margin each, so their fills never touch.
+        expect(second.left - pill('First').right, margin);
+        expect(pill('Third').left - second.right, 2 * margin);
+      });
+    }
+
+    testWidgets('icons render at the 16px codicon size', (tester) async {
+      await tester.pumpWidget(
+        wrapWithTheme(
+          const WorkbenchStatusBarItem(icon: Codicons.bell, label: 'Bell'),
+        ),
+      );
+      expect(tester.getSize(find.byIcon(Codicons.bell)), const Size(16, 16));
+    });
+  });
+
+  // `statusbarpart.css` sets `font-variant-numeric: tabular-nums` on every
+  // item, so a changing count or cursor position does not jitter its width.
+  group('status bar numerals', () {
+    bool tabular(WidgetTester tester, String text) =>
+        tester
+            .widget<Text>(find.text(text))
+            .style
+            ?.fontFeatures
+            ?.contains(const FontFeature.tabularFigures()) ??
+        false;
+
+    testWidgets('an item label uses tabular figures', (tester) async {
+      await tester.pumpWidget(
+        wrapWithTheme(const WorkbenchStatusBarItem(label: 'Ln 10, Col 4')),
+      );
+      expect(tabular(tester, 'Ln 10, Col 4'), isTrue);
+    });
+
+    testWidgets('a host text style keeps tabular figures', (tester) async {
+      await tester.pumpWidget(
+        wrapWithTheme(
+          WorkbenchStatusBarAction(
+            label: '42',
+            textStyle: const TextStyle(fontSize: 12),
+            onTap: () {},
+          ),
+        ),
+      );
+      expect(tabular(tester, '42'), isTrue);
+    });
+
+    testWidgets('problems counts use tabular figures', (tester) async {
+      await tester.pumpWidget(
+        wrapWithTheme(
+          WorkbenchStatusBarProblemsItem(
+            errorCount: 3,
+            warningCount: 7,
+            infoCount: 0,
+            onTap: () {},
+          ),
+        ),
+      );
+      expect(tabular(tester, '3'), isTrue);
+      expect(tabular(tester, '7'), isTrue);
+    });
+  });
+}
+
+/// The fill a tappable status bar item paints behind [label], or null when
+/// it paints none.
+Color? _fill(WidgetTester tester, String label) {
+  final box = tester.widget<DecoratedBox>(
+    find
+        .descendant(
+          of: find
+              .ancestor(of: find.text(label), matching: find.byType(InkWell))
+              .first,
+          matching: find.byType(DecoratedBox),
+        )
+        .first,
+  );
+  return (box.decoration as BoxDecoration).color;
 }
 
 /// The bar's own chrome container — the `Container` carrying its fill, its
