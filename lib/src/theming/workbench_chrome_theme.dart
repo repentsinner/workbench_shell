@@ -348,7 +348,7 @@ ThemeData applyWorkbenchChrome(ThemeData base, WorkbenchTheme chrome) {
     // builders: `workbenchMenuThemeData` themes the shell's own subtree
     // whether or not the host called this helper, and this helper reaches
     // the host's own menus, which that subtree never wraps.
-    menuTheme: MenuThemeData(style: menuPanelStyle),
+    menuTheme: workbenchMenuTheme(chrome),
     menuButtonTheme: MenuButtonThemeData(
       style: workbenchMenuButtonStyle(chrome),
     ),

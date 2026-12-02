@@ -2575,9 +2575,8 @@ class _Sidebar extends StatelessWidget {
       for (final view in spec.views)
         CheckboxMenuButton(
           value: !hidden.contains(view.id),
-          // Keep the popup open after a toggle so the user can hide several
-          // views and watch each check update live (VS Code's Views submenu).
-          closeOnActivate: false,
+          // A toggle closes the popup, as upstream hides a context menu once
+          // any of its actions runs (contextMenuHandler.ts onActionRun).
           onChanged: view.canHide
               ? (_) => toggleViewVisible(activeContainerId, view, spec.views)
               : null,
@@ -2591,14 +2590,17 @@ class _Sidebar extends StatelessWidget {
     final menuChildren = spec.titleOverflowEntries.isEmpty
         ? viewItems
         : <Widget>[
-            SubmenuButton(menuChildren: viewItems, child: const Text('Views')),
+            SubmenuButton(
+              menuChildren: workbenchMenuPanelChildren(viewItems),
+              child: const Text('Views'),
+            ),
             const Divider(height: 1),
             ...buildMaterialMenuChildren(context, spec.titleOverflowEntries),
           ];
     return Theme(
       data: workbenchMenuThemeData(context),
       child: MenuAnchor(
-        menuChildren: menuChildren,
+        menuChildren: workbenchMenuPanelChildren(menuChildren),
         builder: (context, controller, child) => IconButton(
           icon: const Icon(
             Codicons.more,

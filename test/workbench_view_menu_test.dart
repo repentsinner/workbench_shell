@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -788,6 +789,78 @@ void main() {
       expect(rowFill().color, const Color(0xFF0078D4));
     });
 
+    // Upstream geometry, menu.ts getMenuWidgetCSS at 1.148.0: `.monaco-menu
+    // { font-size: 13px; border-radius: var(--vscode-cornerRadius-large);
+    // min-width: 160px }`, with the row label at `font-size: inherit`.
+    testWidgets('popup row label renders at 13px', (tester) async {
+      await tester.pumpWidget(buildHarness(testWorkbenchTheme));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('View'));
+      await tester.pumpAndSettle();
+
+      final row = find.widgetWithText(MenuItemButton, 'MDI');
+      final rowStyle = MenuButtonTheme.of(tester.element(row)).style!;
+      expect(rowStyle.textStyle!.resolve(const {})!.fontSize, 13);
+      final painted = tester.renderObject<RenderParagraph>(
+        find.descendant(of: row, matching: find.byType(RichText)),
+      );
+      expect(painted.text.style!.fontSize, 13);
+    });
+
+    testWidgets('popup panel rounds at cornerRadius.large', (tester) async {
+      await tester.pumpWidget(buildHarness(testWorkbenchTheme));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('View'));
+      await tester.pumpAndSettle();
+
+      final panel = popupPanelOf(tester, 'MDI');
+      expect(
+        (panel.shape! as RoundedRectangleBorder).borderRadius,
+        const BorderRadius.all(
+          Radius.circular(WorkbenchLayoutConstants.cornerRadiusLarge),
+        ),
+      );
+    });
+
+    testWidgets('popup panel is at least 160px wide', (tester) async {
+      await tester.pumpWidget(buildHarness(testWorkbenchTheme));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('View'));
+      await tester.pumpAndSettle();
+
+      final panel = find
+          .ancestor(
+            of: find.widgetWithText(MenuItemButton, 'MDI'),
+            matching: find.byType(Material),
+          )
+          .first;
+      expect(
+        tester.getSize(panel).width,
+        greaterThanOrEqualTo(WorkbenchLayoutConstants.menuMinWidth),
+      );
+      expect(WorkbenchLayoutConstants.menuMinWidth, 160);
+    });
+
+    testWidgets('a disabled popup row paints disabledForeground', (
+      tester,
+    ) async {
+      final theme = testWorkbenchTheme.copyWith(
+        menuForeground: const Color(0xFFBFBFBF),
+        disabledForeground: const Color(0x80ABCDEF),
+      );
+      await tester.pumpWidget(buildHarness(theme));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('View'));
+      await tester.pumpAndSettle();
+
+      final row = find.widgetWithText(MenuItemButton, 'MDI');
+      final rowStyle = MenuButtonTheme.of(tester.element(row)).style!;
+      expect(
+        rowStyle.foregroundColor!.resolve(const {WidgetState.disabled}),
+        const Color(0x80ABCDEF),
+      );
+    });
+
     testWidgets('popup separator takes menu.separatorBackground', (
       tester,
     ) async {
@@ -807,6 +880,64 @@ void main() {
         DividerTheme.of(tester.element(divider)).color,
         const Color(0xFF2A2B2C),
       );
+    });
+  });
+
+  group('WorkbenchMenuBar submenu indicator (in-window)', () {
+    Widget buildSubmenuHarness() {
+      return wrapWithTheme(
+        _actionsHarness(
+          invocations: <Object>[],
+          child: const WorkbenchMenuBar(
+            useNativeMenuBar: false,
+            entries: [
+              WorkbenchMenuSubmenu(
+                label: 'Appearance',
+                children: [
+                  WorkbenchViewMenuTab(
+                    intent: _FocusTestTabIntent('zen'),
+                    label: 'Zen Mode',
+                  ),
+                ],
+              ),
+            ],
+            child: SizedBox(width: 400, height: 200),
+          ),
+        ),
+      );
+    }
+
+    testWidgets('a submenu row draws the chevron-right codicon', (
+      tester,
+    ) async {
+      // menu.ts appends `Codicon.menuSubmenu`, which codicons.ts registers
+      // as `chevron-right`, at 16px.
+      await tester.pumpWidget(buildSubmenuHarness());
+      await tester.tap(find.text('View'));
+      await tester.pumpAndSettle();
+
+      final submenuRow = find.widgetWithText(SubmenuButton, 'Appearance');
+      final chevron = find.descendant(
+        of: submenuRow,
+        matching: find.byIcon(Codicons.chevronRight),
+      );
+      expect(chevron, findsOneWidget);
+      expect(
+        tester.widget<Icon>(chevron).size,
+        WorkbenchLayoutConstants.iconMd,
+      );
+      expect(
+        find.descendant(of: submenuRow, matching: find.byIcon(Icons.arrow_right)),
+        findsNothing,
+      );
+    });
+
+    testWidgets('the strip button opening the menu draws no chevron', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildSubmenuHarness());
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Codicons.chevronRight), findsNothing);
     });
   });
 

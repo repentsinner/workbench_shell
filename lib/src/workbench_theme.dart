@@ -409,6 +409,19 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
   /// defaulting to `transparent(foreground, 0.2)`.
   final Color menuSeparatorBackground;
 
+  /// Label of a disabled control. VS Code `disabledForeground`, which
+  /// `baseColors.ts` registers as dark `#CCCCCC80` and light `#61616180`;
+  /// `menu.ts` paints a disabled popup row's label in it. Optional on the
+  /// constructor, falling back to [foreground] at the registry's half alpha,
+  /// so a hand-built theme needs no new argument.
+  Color get disabledForeground =>
+      _disabledForeground ?? foreground.withAlpha(_disabledForegroundAlpha);
+  final Color? _disabledForeground;
+
+  /// Alpha the registry applies to `foreground` for [disabledForeground]
+  /// (`#CCCCCC80`, `#61616180`).
+  static const int _disabledForegroundAlpha = 0x80;
+
   // ---- Pre-mixed opacity variants (semantic color modifiers, §spec:theming) ----
   final Color focusBorderSubtle;
   final Color focusBorderMuted;
@@ -794,6 +807,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? connectedTabStripBackground,
     Color? modernPanelBorder,
     this._connectedEditorTabHoverBackground,
+    this._disabledForeground,
   }) : tabDivider = tabDivider ?? tabBorder,
        connectedTabStripBackground =
            connectedTabStripBackground ?? editorGroupHeaderTabsBackground,
@@ -1377,6 +1391,10 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
         'menu.separatorBackground',
         fg.withValues(alpha: 0.2),
       ),
+      disabledForeground: map.resolve(
+        'disabledForeground',
+        dl(const Color(0x80CCCCCC), const Color(0x80616161)),
+      ),
       // Pre-mixed modifiers
       focusBorderSubtle: accentFg.withValues(alpha: 0.1),
       focusBorderMuted: accentFg.withValues(alpha: 0.3),
@@ -1631,6 +1649,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? menuSelectionForeground,
     Color? menuSelectionBorder,
     Color? menuSeparatorBackground,
+    Color? disabledForeground,
     Color? focusBorderSubtle,
     Color? focusBorderMuted,
     Color? focusBorderProminent,
@@ -1835,6 +1854,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       menuSelectionBorder: menuSelectionBorder ?? this.menuSelectionBorder,
       menuSeparatorBackground:
           menuSeparatorBackground ?? this.menuSeparatorBackground,
+      disabledForeground: disabledForeground ?? this.disabledForeground,
       focusBorderSubtle: focusBorderSubtle ?? this.focusBorderSubtle,
       focusBorderMuted: focusBorderMuted ?? this.focusBorderMuted,
       focusBorderProminent: focusBorderProminent ?? this.focusBorderProminent,
@@ -2162,6 +2182,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
         menuSeparatorBackground,
         other.menuSeparatorBackground,
       ),
+      disabledForeground: c(disabledForeground, other.disabledForeground),
       focusBorderSubtle: c(focusBorderSubtle, other.focusBorderSubtle),
       focusBorderMuted: c(focusBorderMuted, other.focusBorderMuted),
       focusBorderProminent: c(focusBorderProminent, other.focusBorderProminent),
@@ -2423,6 +2444,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
           menuSelectionForeground == other.menuSelectionForeground &&
           menuSelectionBorder == other.menuSelectionBorder &&
           menuSeparatorBackground == other.menuSeparatorBackground &&
+          disabledForeground == other.disabledForeground &&
           focusBorderSubtle == other.focusBorderSubtle &&
           focusBorderMuted == other.focusBorderMuted &&
           focusBorderProminent == other.focusBorderProminent &&
@@ -2591,6 +2613,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     menuSelectionForeground,
     menuSelectionBorder,
     menuSeparatorBackground,
+    disabledForeground,
     focusBorderSubtle,
     focusBorderMuted,
     focusBorderProminent,

@@ -40,4 +40,6 @@ export 'src/workbench_view_menu.dart'
     hide
         workbenchMenuBarStyle,
         workbenchMenuButtonStyle,
+        workbenchMenuPanelChildren,
+        workbenchMenuTheme,
         workbenchMenuPanelStyle;
