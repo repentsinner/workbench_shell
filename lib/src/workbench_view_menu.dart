@@ -72,9 +72,9 @@ class WorkbenchViewMenuTab extends WorkbenchMenuActionEntry {
 /// A checkable command. [checked] is the host's value, owned through
 /// the same controlled/uncontrolled seam as every other property
 /// (§spec:layout-customization): the entry reports the current state and
-/// the host updates it via the [intent]'s `Action`. Renders a real
-/// `CheckboxMenuButton` mark in-window; degrades to a leading "✓ " glyph
-/// on the macOS native menu, which carries no checked field.
+/// the host updates it via the [intent]'s `Action`. Renders upstream's
+/// check mark in the row's leading gutter in-window; degrades to a leading
+/// "✓ " glyph on the macOS native menu, which carries no checked field.
 class WorkbenchMenuCheckbox extends WorkbenchMenuActionEntry {
   @override
   final Intent intent;
@@ -98,9 +98,9 @@ class WorkbenchMenuCheckbox extends WorkbenchMenuActionEntry {
 
 /// A radio command. Radio entries listed together in one submenu read
 /// as a mutually-exclusive set: exactly one carries [selected] `true`.
-/// Renders a real `RadioMenuButton` mark in-window; degrades to a
-/// leading "✓ " glyph on the macOS native menu, as [WorkbenchMenuCheckbox]
-/// does.
+/// Renders the selected member with the same check mark a checked
+/// [WorkbenchMenuCheckbox] takes in-window, as upstream does; degrades to a
+/// leading "✓ " glyph on the macOS native menu.
 class WorkbenchMenuRadio extends WorkbenchMenuActionEntry {
   @override
   final Intent intent;
@@ -363,7 +363,7 @@ class WorkbenchMenuBar extends StatelessWidget {
 /// Renders a [WorkbenchMenuEntry] tree as in-window Material menu children
 /// (§spec:menu-model): separators become a [Divider], submenus nest a
 /// [SubmenuButton], and command-bearing entries render an enable-aware
-/// checkbox/radio/command button bound to the host's `Action<Intent>`.
+/// [WorkbenchMenuRow] bound to the host's `Action<Intent>`.
 ///
 /// Library-internal so both [WorkbenchMenuBar] and the view-container title
 /// overflow popup (§spec:view-container-title) share one renderer rather than
@@ -377,6 +377,7 @@ List<Widget> buildMaterialMenuChildren(
       switch (entry) {
         WorkbenchMenuSeparator() => const Divider(height: 1),
         WorkbenchMenuSubmenu(:final label, :final children) => SubmenuButton(
+          style: workbenchMenuSubmenuRowStyle,
           menuChildren: workbenchMenuPanelChildren(
             buildMaterialMenuChildren(context, children),
           ),
@@ -392,7 +393,7 @@ List<Widget> buildMaterialMenuChildren(
 }
 
 /// Forces in-window Material menu chrome — `MenuBar`, `MenuAnchor`,
-/// `SubmenuButton`, `MenuItemButton`, `CheckboxMenuButton` — to read from
+/// `SubmenuButton`, `MenuItemButton` and the shell's menu rows — to read from
 /// [WorkbenchTheme] rather than the ambient [ThemeData]. macOS's system menu
 /// bar is untouched; it renders through `PlatformMenuBar` (`NSMenu`), which
 /// ignores Material theming.
@@ -620,8 +621,7 @@ ButtonStyle _menuBarButtonStyle(WorkbenchTheme workbench) {
 /// checkbox, or radio — on the in-window Material path, mirroring the
 /// enable state of the host's registered `Action<Intent>`. When no
 /// matching action exists, or the action reports `isActionEnabled ==
-/// false`, the item renders with a null callback, which Material's menu
-/// paints as disabled.
+/// false`, the row renders with a null callback, which paints it disabled.
 ///
 /// Subscribes to the action via [Action.addActionListener] so that
 /// hosts can toggle availability at runtime (e.g. register or
@@ -688,34 +688,192 @@ class _EnableAwareMenuEntryState extends State<_EnableAwareMenuEntry> {
     final action = _action;
     final enabled = action != null && action.isEnabled(widget.entry.intent);
     final entry = widget.entry;
-    final label = Text(entry.label);
-    switch (entry) {
-      case WorkbenchMenuCheckbox(:final checked):
-        return CheckboxMenuButton(
-          value: checked,
-          shortcut: entry.shortcut,
-          onChanged: enabled ? (_) => _invoke() : null,
-          child: label,
-        );
-      case WorkbenchMenuRadio(:final selected):
-        // A single boolean RadioMenuButton: the value is selected
-        // against a group value that equals it only when this item is
-        // the chosen one, so the real radio mark tracks [selected].
-        return RadioMenuButton<bool>(
-          value: true,
-          groupValue: selected,
-          shortcut: entry.shortcut,
-          onChanged: enabled ? (_) => _invoke() : null,
-          child: label,
-        );
-      case WorkbenchViewMenuTab():
-        return MenuItemButton(
-          shortcut: entry.shortcut,
-          onPressed: enabled ? _invoke : null,
-          child: label,
-        );
-    }
+    return WorkbenchMenuRow(
+      label: entry.label,
+      shortcut: entry.shortcut,
+      onPressed: enabled ? _invoke : null,
+      checked: switch (entry) {
+        WorkbenchMenuCheckbox(:final checked) => checked,
+        WorkbenchMenuRadio(:final selected) => selected,
+        WorkbenchViewMenuTab() => null,
+      },
+      inMutuallyExclusiveGroup: entry is WorkbenchMenuRadio,
+    );
   }
+}
+
+/// Widget-level style for a shell submenu row. The label takes the shared
+/// leading gutter every row reserves (`.action-label { padding: 0 2em }`),
+/// and the chevron ends [WorkbenchLayoutConstants.menuSubmenuIndicatorEndInset]
+/// short of the row's end.
+@internal
+const ButtonStyle workbenchMenuSubmenuRowStyle = ButtonStyle(
+  padding: WidgetStatePropertyAll(
+    EdgeInsetsDirectional.only(
+      start: WorkbenchLayoutConstants.menuGutterWidth,
+      end: WorkbenchLayoutConstants.menuSubmenuIndicatorEndInset,
+    ),
+  ),
+);
+
+/// A row draws its own gutter, label and keybinding, so the button adds no
+/// padding of its own.
+const ButtonStyle _menuRowStyle = ButtonStyle(
+  padding: WidgetStatePropertyAll(EdgeInsets.zero),
+);
+
+/// One in-window popup command row, laid out as upstream's
+/// `.action-menu-item` in
+/// [`menu.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/menu/menu.ts):
+/// a [WorkbenchLayoutConstants.menuGutterWidth] leading gutter that holds the
+/// `Codicon.menuSelection` check mark when the row is checked, the label, and
+/// the keybinding one gutter in from the row's end.
+///
+/// Every row reserves the gutter, checked or not, so labels align down the
+/// menu. A checkable row draws a codicon rather than a Material checkbox or
+/// radio, and reports its state to assistive technology as upstream's
+/// `aria-checked` does.
+///
+/// Library-internal: the View menu, the view-container overflow and the
+/// split-button menu share it so every shell menu row reads the same.
+@internal
+class WorkbenchMenuRow extends StatefulWidget {
+  const WorkbenchMenuRow({
+    super.key,
+    required this.label,
+    this.onPressed,
+    this.checked,
+    this.inMutuallyExclusiveGroup = false,
+    this.shortcut,
+  });
+
+  /// Text of the row.
+  final String label;
+
+  /// Runs when the row is chosen; null disables the row.
+  final VoidCallback? onPressed;
+
+  /// The row's checked state, or null for a row that is not checkable.
+  final bool? checked;
+
+  /// Whether the row is one member of a radio group.
+  final bool inMutuallyExclusiveGroup;
+
+  /// Keybinding shown at the row's end. Cosmetic: the host binds it.
+  final MenuSerializableShortcut? shortcut;
+
+  @override
+  State<WorkbenchMenuRow> createState() => _WorkbenchMenuRowState();
+}
+
+class _WorkbenchMenuRowState extends State<WorkbenchMenuRow> {
+  // The keybinding's opacity follows the row's hover, focus and disabled
+  // states, which `MenuItemButton` reports only through this controller. The
+  // button writes it while building, so only a descendant listens.
+  final WidgetStatesController _states = WidgetStatesController();
+
+  @override
+  void dispose() {
+    _states.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const gutter = WorkbenchLayoutConstants.menuGutterWidth;
+    final shortcut = widget.shortcut;
+    final checked = widget.checked;
+    return MenuItemButton(
+      statesController: _states,
+      style: _menuRowStyle,
+      onPressed: widget.onPressed,
+      child: Semantics(
+        checked: checked,
+        inMutuallyExclusiveGroup: widget.inMutuallyExclusiveGroup
+            ? true
+            : null,
+        child: Row(
+          children: [
+            SizedBox(
+              width: gutter,
+              child: checked ?? false
+                  ? const Center(
+                      child: Icon(
+                        Codicons.check,
+                        size: WorkbenchLayoutConstants.menuCheckIconSize,
+                      ),
+                    )
+                  : null,
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(end: gutter),
+                child: Text(widget.label),
+              ),
+            ),
+            if (shortcut != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: gutter),
+                child: ValueListenableBuilder<Set<WidgetState>>(
+                  valueListenable: _states,
+                  builder: (context, states, _) => Opacity(
+                    opacity: _keybindingOpacity(states),
+                    // The keybinding keeps the row colour on a disabled row,
+                    // where only the label takes `disabledForeground`.
+                    child: Text(
+                      _keybindingLabel(shortcut),
+                      style: TextStyle(color: IconTheme.of(context).color),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The keybinding's opacity: `.keybinding { opacity: 0.7 }`, lifted to full
+/// under the pointer or keyboard focus (`.action-menu-item:hover .keybinding
+/// { opacity: unset }`), and 0.4 on a disabled row.
+double _keybindingOpacity(Set<WidgetState> states) {
+  if (states.contains(WidgetState.disabled)) {
+    return _menuDisabledSecondaryOpacity;
+  }
+  if (states.contains(WidgetState.hovered) ||
+      states.contains(WidgetState.focused)) {
+    return _menuHighlightedSecondaryOpacity;
+  }
+  return _menuSecondaryOpacity;
+}
+
+/// Opacity of the keybinding on the highlighted row, where upstream unsets
+/// the dim.
+const double _menuHighlightedSecondaryOpacity = 1;
+
+/// A keybinding's label as upstream's
+/// [`keybindingLabels.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/common/keybindingLabels.ts)
+/// writes it: Ctrl, Shift, Alt, then the platform key, then the key. macOS
+/// joins the glyphs with no separator (`⌃⇧⌥⌘`); Windows and Linux join the
+/// words with "+", naming the meta key "Windows" and "Super".
+String _keybindingLabel(MenuSerializableShortcut shortcut) {
+  final serialized = shortcut.serializeForMenu();
+  final (ctrl, shift, alt, meta, separator) = switch (defaultTargetPlatform) {
+    TargetPlatform.macOS || TargetPlatform.iOS => ('⌃', '⇧', '⌥', '⌘', ''),
+    TargetPlatform.windows => ('Ctrl', 'Shift', 'Alt', 'Windows', '+'),
+    TargetPlatform.linux ||
+    TargetPlatform.android ||
+    TargetPlatform.fuchsia => ('Ctrl', 'Shift', 'Alt', 'Super', '+'),
+  };
+  final key = serialized.trigger?.keyLabel ?? serialized.character ?? '';
+  return [
+    if (serialized.control ?? false) ctrl,
+    if (serialized.shift ?? false) shift,
+    if (serialized.alt ?? false) alt,
+    if (serialized.meta ?? false) meta,
+    if (key.isNotEmpty) key,
+  ].join(separator);
 }
 
 /// Keyboard shortcut wrapper for the one command the shell defaults:

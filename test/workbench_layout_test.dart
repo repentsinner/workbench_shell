@@ -1874,11 +1874,11 @@ void main() {
       // Matched on the toggle row rather than the bare text: the active
       // member's pane header now carries the same string.
       expect(
-        find.widgetWithText(CheckboxMenuButton, 'outline view'),
+        find.widgetWithText(MenuItemButton, 'outline view'),
         findsOneWidget,
       );
       expect(
-        find.widgetWithText(CheckboxMenuButton, 'notes view'),
+        find.widgetWithText(MenuItemButton, 'notes view'),
         findsNothing,
       );
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -1890,11 +1890,11 @@ void main() {
       await tester.tap(overflow);
       await tester.pumpAndSettle();
       expect(
-        find.widgetWithText(CheckboxMenuButton, 'notes view'),
+        find.widgetWithText(MenuItemButton, 'notes view'),
         findsOneWidget,
       );
       expect(
-        find.widgetWithText(CheckboxMenuButton, 'outline view'),
+        find.widgetWithText(MenuItemButton, 'outline view'),
         findsNothing,
       );
     });
@@ -2397,17 +2397,17 @@ void main() {
       // the toggle row: each pane header carries the same string.
       for (final title in ['Alpha', 'Beta', 'Gamma']) {
         expect(
-          find.widgetWithText(CheckboxMenuButton, title),
+          find.widgetWithText(MenuItemButton, title),
           findsOneWidget,
         );
       }
-      final gamma = tester.widget<CheckboxMenuButton>(
+      final gamma = tester.widget<MenuItemButton>(
         find.ancestor(
           of: find.text('Gamma'),
-          matching: find.byType(CheckboxMenuButton),
+          matching: find.byType(MenuItemButton),
         ),
       );
-      expect(gamma.onChanged, isNull);
+      expect(gamma.onPressed, isNull);
     });
 
     testWidgets('toggling a Views checkbox hides the pane; the change survives '
@@ -2424,7 +2424,7 @@ void main() {
 
       // Uncheck Beta → its pane leaves the stack. The toggle row carries the
       // same string as the pane header, so the tap targets the row.
-      await tester.tap(find.widgetWithText(CheckboxMenuButton, 'Beta'));
+      await tester.tap(find.widgetWithText(MenuItemButton, 'Beta'));
       await tester.pumpAndSettle();
 
       // The toggle closed the popup; switch to Search and back to Explorer.
@@ -2471,15 +2471,36 @@ void main() {
       // No `Views` wrapper — the toggles are reachable directly. Matched on
       // the toggle row: each pane header carries the same string.
       expect(find.text('Views'), findsNothing);
-      expect(find.widgetWithText(CheckboxMenuButton, 'Alpha'), findsOneWidget);
+      expect(find.widgetWithText(MenuItemButton, 'Alpha'), findsOneWidget);
+      // A visible view's toggle carries the menu check mark
+      // (`Codicon.menuSelection`), not a Material checkbox.
+      expect(
+        find.descendant(
+          of: find.widgetWithText(MenuItemButton, 'Alpha'),
+          matching: find.byIcon(Codicons.check),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(Checkbox), findsNothing);
 
       // Uncheck Beta straight from the root popup. Upstream hides a context
       // menu once any of its actions runs (contextMenuHandler.ts
       // onActionRun), so the popup closes and the pane leaves the stack.
-      await tester.tap(find.widgetWithText(CheckboxMenuButton, 'Beta'));
+      await tester.tap(find.widgetWithText(MenuItemButton, 'Beta'));
       await tester.pumpAndSettle();
       expect(find.text('body-b'), findsNothing);
-      expect(find.widgetWithText(CheckboxMenuButton, 'Alpha'), findsNothing);
+      expect(find.widgetWithText(MenuItemButton, 'Alpha'), findsNothing);
+
+      // Reopened, the hidden view's toggle shows no check mark.
+      await tester.tap(find.byIcon(Codicons.more));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.widgetWithText(MenuItemButton, 'Beta'),
+          matching: find.byIcon(Codicons.check),
+        ),
+        findsNothing,
+      );
     });
 
     // Canon: the file explorer's pane header shows the workspace folder name
@@ -2517,9 +2538,9 @@ void main() {
       await tester.pumpAndSettle();
 
       // The toggle reads the menuLabel, not the header title.
-      expect(find.widgetWithText(CheckboxMenuButton, 'Folders'), findsOneWidget);
+      expect(find.widgetWithText(MenuItemButton, 'Folders'), findsOneWidget);
       expect(
-        find.widgetWithText(CheckboxMenuButton, 'workbench_shell'),
+        find.widgetWithText(MenuItemButton, 'workbench_shell'),
         findsNothing,
       );
     });
@@ -2646,7 +2667,7 @@ void main() {
       // Open the container title's ⋯ overflow and toggle Outline off.
       await tester.tap(find.byIcon(Codicons.more));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(CheckboxMenuButton, 'Outline'));
+      await tester.tap(find.widgetWithText(MenuItemButton, 'Outline'));
       await tester.pumpAndSettle();
 
       expect(snapshots, isNotEmpty);

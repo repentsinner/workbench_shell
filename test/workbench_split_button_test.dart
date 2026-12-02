@@ -62,10 +62,21 @@ void main() {
     return decoration.border!.top.width;
   }
 
-  List<String> menuLabels(WidgetTester tester) => tester
-      .widgetList<MenuItemButton>(find.byType(MenuItemButton))
-      .map((button) => (button.child! as Text).data!)
-      .toList();
+  /// Each menu row's label: the first [Text] the row draws, ahead of any
+  /// keybinding.
+  List<String> menuLabels(WidgetTester tester) => [
+    for (final row in find.byType(MenuItemButton).evaluate())
+      tester
+          .widget<Text>(
+            find
+                .descendant(
+                  of: find.byWidget(row.widget),
+                  matching: find.byType(Text),
+                )
+                .first,
+          )
+          .data!,
+  ];
 
   Widget host({
     VoidCallback? onPressed,
@@ -277,6 +288,22 @@ void main() {
       expect(
         tester.getSize(find.widgetWithText(MenuItemButton, 'Commit')).height,
         WorkbenchLayoutConstants.menuRowHeight,
+      );
+    });
+
+    testWidgets('sets the primary row after the shared menu gutter', (
+      tester,
+    ) async {
+      await tester.pumpWidget(host(onPressed: () {}));
+      await tester.tap(disclosure);
+      await tester.pumpAndSettle();
+
+      final row = find.widgetWithText(MenuItemButton, 'Commit');
+      expect(
+        tester.getTopLeft(find.descendant(of: row, matching: find.text('Commit')))
+                .dx -
+            tester.getTopLeft(row).dx,
+        WorkbenchLayoutConstants.menuGutterWidth,
       );
     });
 
