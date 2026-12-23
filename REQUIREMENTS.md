@@ -14,8 +14,7 @@ applications with VS Code-style IDE chrome — an activity bar, a
 stacked sidebar of collapsible view panes, an editor area, a tabbed
 bottom panel, a status bar, and a menu bar. Their apps span domains;
 what they share is the shell around the content, not the content
-itself. Rove is one such consumer among many; the package assumes no
-particular host.
+itself. The package assumes no particular host.
 
 **The problem** is that every such app re-implements the same chrome,
 and every re-implementation drifts. Section headers render at

@@ -123,22 +123,22 @@ Full API documentation is generated from source and published at
 Chrome that is generic to a VS Code-style workbench belongs in
 `workbench_shell`; chrome that encodes a specific product's domain
 stays in the consuming application. The package imports only Flutter,
-`material_ui`, `equatable`, `material_color_utilities`, and `meta`,
-and bundles VS Code's Codicons icon font for its own chrome;
-it carries no BLoCs, domain types, or business logic.
+`material_ui`, `equatable`, `material_color_utilities`, and `meta`, and
+bundles VS Code's Codicons icon font for its own chrome. State
+management and business logic stay in the host.
 
 See [SPEC.md](SPEC.md) for scope, boundary, theming contract, and
 rationale.
 
 ## Host responsibilities
 
-`workbench_shell` is chrome, not an application. It owns no storage, no
-window, no domain state, and no content. Anything that outlives a single
-layout or reaches the operating system belongs to the consuming app. For
-each such concern the shell exposes a *controlled hook* — a value the host
-supplies plus a callback the shell fires on change — so the host drives and
-persists it. Omit the hook and the shell falls back to a sensible default,
-for the current session only.
+`workbench_shell` draws the chrome around an application. Anything that
+outlives a single layout or reaches the operating system belongs to the
+consuming app: storage, the window, domain state, and content. For each
+such concern the shell exposes a *controlled hook*, which is a value the
+host supplies plus a callback the shell fires on change. The host drives
+and persists the value. Without the hook, the shell uses a default that
+lasts for the current session.
 
 | Concern | The shell provides | The consuming app owns |
 | --- | --- | --- |
@@ -162,4 +162,4 @@ so nothing is required there.
 
 ## License
 
-BSD 3-Clause -- see [LICENSE](LICENSE).
+BSD 3-Clause. See [LICENSE](LICENSE).
