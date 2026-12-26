@@ -1807,6 +1807,13 @@ reads `tab.dragAndDropBorder`, which defaults to
 
 - Clicking a tab activates it, and clicking its close button requests
   its close.
+- A middle click anywhere on a tab requests its close without
+  activating it, per the `auxclick` listener in
+  `multiEditorTabsControl.ts`. A tab that cannot close ignores the
+  middle click, as upstream ignores one on an editor with
+  `CannotClose`. Upstream's `workbench.editor.preventPinnedEditorClose`
+  exempts only sticky tabs, which the shell does not render, so the
+  shell has no counterpart to it.
 - Dragging a tab reorders it and activates it, as pressing a tab does
   upstream. While dragging, a 2px bar in `tab.dragAndDropBorder` marks
   the drop position on the leading or trailing edge of the tab under
@@ -1843,9 +1850,9 @@ When the tabs outgrow the strip, the strip scrolls horizontally, per
   the trailing edge scrolls until its trailing edge meets the strip's;
   a tab cut off at the leading edge, or wider than the strip, scrolls
   until its leading edge meets the strip's. Closing a tab through its
-  button does not scroll the strip to the tab that takes its place,
-  matching upstream's `blockRevealActiveTabOnce`, so the strip does
-  not jump under the pointer.
+  button or a middle click does not scroll the strip to the tab that
+  takes its place, matching upstream's `blockRevealActiveTabOnce`, so
+  the strip does not jump under the pointer.
 - While a tab is dragged near either end of an overflowing strip, the
   strip scrolls toward that end, so a tab can be dropped at a position
   outside the visible range.
@@ -1902,8 +1909,8 @@ above admits without change:
   context.
 - *Wheel tab switching.* Upstream switches tabs on Shift+wheel, or on
   the plain wheel with `workbench.editor.scrollToSwitchTabs`.
-- *Middle-click close*, and *moving a tab by keyboard*
-  (`moveEditorLeftInGroup` / `moveEditorRightInGroup`).
+- *Moving a tab by keyboard* (`moveEditorLeftInGroup` /
+  `moveEditorRightInGroup`).
 - *Ctrl+Tab recent-editor navigation*, which needs a quick-pick
   surface the package does not render.
 - *Preview tabs and sticky (pinned) tabs.* Both are editor-lifecycle

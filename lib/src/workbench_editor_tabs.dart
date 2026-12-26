@@ -904,9 +904,10 @@ class _EditorTabStripState extends State<EditorTabStrip>
     );
   }
 
-  /// Request the close of the tab with [id] from its close button, and skip
-  /// the next reveal so a run of closes leaves the strip under the pointer.
-  void _closeFromButton(String id) {
+  /// Request the close of the tab with [id] from its close button or a middle
+  /// click, and skip the next reveal so a run of closes leaves the strip under
+  /// the pointer.
+  void _closeFromPointer(String id) {
     _blockRevealOnce = true;
     widget.onCloseRequested!(id);
   }
@@ -943,7 +944,7 @@ class _EditorTabStripState extends State<EditorTabStrip>
         onSelected: () => widget.onSelected(tab.id),
         onClose: widget.onCloseRequested == null
             ? null
-            : () => _closeFromButton(tab.id),
+            : () => _closeFromPointer(tab.id),
         theme: theme,
       );
     }
@@ -1507,7 +1508,8 @@ class _EditorTab extends StatefulWidget {
 
   final VoidCallback onSelected;
 
-  /// Requests this tab's close. Null renders no close button.
+  /// Requests this tab's close, from its close button or a middle click. Null
+  /// renders no close button and ignores a middle click.
   final VoidCallback? onClose;
   final WorkbenchTheme theme;
 
@@ -1608,6 +1610,12 @@ class _EditorTabState extends State<_EditorTab> {
         onExit: (_) => setState(() => _tabHovered = false),
         child: GestureDetector(
           onTap: widget.onSelected,
+          // A middle click closes the tab, as upstream's auxclick listener in
+          // `multiEditorTabsControl.ts` does; a tab that cannot close ignores
+          // it, as one with `CannotClose` does there.
+          onTertiaryTapUp: widget.onClose == null
+              ? null
+              : (_) => widget.onClose!(),
           child: metrics.connected
               ? _buildConnected(content)
               : _buildBase(content),
