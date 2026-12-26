@@ -1546,10 +1546,11 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
         WorkbenchLayoutConstants.panelMinHeight,
         band - WorkbenchLayoutConstants.editorMinHeight,
       );
-      final reset = (band * widget.panelDefaultHeightRatio).clamp(
-        WorkbenchLayoutConstants.panelMinHeight,
-        max,
-      );
+      // Rounded to a whole pixel, as `splitview.ts` rounds a proportional
+      // size, so the panel's edges land on the pixel grid.
+      final reset = (band * widget.panelDefaultHeightRatio)
+          .roundToDouble()
+          .clamp(WorkbenchLayoutConstants.panelMinHeight, max);
       final height = (_panelHeight ?? reset).clamp(
         WorkbenchLayoutConstants.panelMinHeight,
         max,

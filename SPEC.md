@@ -2647,6 +2647,12 @@ controlled/uncontrolled contracts.
   fires once on drag-end with the final clamped value (or sizing map).
 - No controlled per-frame geometry property exists; resize geometry changes only
   from a user drag or the startup seed.
+- A dragged size and the panel's default share land on whole logical pixels.
+  VS Code's `SplitView` rounds each size before clamping it
+  ([`splitview.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/splitview/splitview.ts)).
+  A part edge between physical pixels antialiases, so a separator drawn along
+  it shows through the surface meant to cover it, such as the active panel
+  tab's connected cap.
 
 ---
 

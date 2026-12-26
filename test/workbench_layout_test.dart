@@ -741,12 +741,24 @@ void main() {
       // editor, VS Code's `layout.ts` third, not a fixed pixel count.
       expect(
         _sash(tester, Axis.vertical).value,
-        closeTo(
-          _bandHeight(tester) *
-              WorkbenchLayoutConstants.panelDefaultHeightRatio,
-          0.01,
-        ),
+        (_bandHeight(tester) *
+                WorkbenchLayoutConstants.panelDefaultHeightRatio)
+            .roundToDouble(),
       );
+    });
+
+    testWidgets('the default share lands on a whole pixel', (tester) async {
+      // A fractional height puts the panel's tab strip edge between physical
+      // pixels, where the strip separator bleeds through the active tab's cap.
+      // `splitview.ts` rounds each proportional size for the same reason.
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(1200, 803);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_buildApp());
+      final band = _bandHeight(tester);
+      final share = band * WorkbenchLayoutConstants.panelDefaultHeightRatio;
+      expect(share, isNot(share.roundToDouble()), reason: 'fractional share');
+      expect(_sash(tester, Axis.vertical).value, share.roundToDouble());
     });
 
     testWidgets('a host sets the share the panel defaults to', (tester) async {
@@ -880,8 +892,9 @@ void main() {
       await tester.pump();
 
       final reset =
-          _bandHeight(tester) *
-          WorkbenchLayoutConstants.panelDefaultHeightRatio;
+          (_bandHeight(tester) *
+                  WorkbenchLayoutConstants.panelDefaultHeightRatio)
+              .roundToDouble();
       expect(_sash(tester, Axis.vertical).value, closeTo(reset, 0.01));
       // Committed in pixels, as every other panel height is.
       expect(ends, hasLength(1));

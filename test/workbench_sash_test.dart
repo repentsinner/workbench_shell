@@ -331,6 +331,52 @@ void main() {
     await gesture.up();
   });
 
+  testWidgets('a drag lands on whole pixels', (tester) async {
+    // `splitview.ts` rounds a resized view's size before clamping it, so a
+    // trackpad's fractional pointer deltas never leave a part edge between
+    // pixels.
+    var value = 200.5;
+    final emitted = <double>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: StatefulBuilder(
+              builder: (context, setState) => WorkbenchSash(
+                key: const Key('sash'),
+                axis: Axis.horizontal,
+                value: value,
+                min: 100,
+                max: 300,
+                growSign: 1,
+                onChanged: (next) => setState(() {
+                  value = next;
+                  emitted.add(next);
+                }),
+                child: const SizedBox(width: 24, height: 24),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('sash'))),
+    );
+    await gesture.moveBy(const Offset(20.3, 0));
+    await tester.pump();
+    await gesture.moveBy(const Offset(7.6, 0));
+    await tester.pump();
+    await gesture.up();
+
+    expect(emitted, isNotEmpty);
+    for (final v in emitted) {
+      expect(v, v.roundToDouble());
+    }
+    expect(value, greaterThan(200.5));
+  });
+
   testWidgets('onChangeEnd fires once on release with the final clamped value, '
       'never per frame (§spec:resize-geometry)', (tester) async {
     var value = 200.0;
