@@ -7,6 +7,7 @@ import 'codicons.dart';
 import 'layout_constants.dart';
 import 'theming/hover_style.dart';
 import 'workbench_editor_tabs.dart';
+import 'workbench_hover.dart';
 import 'workbench_layout_state.dart';
 import 'workbench_sash.dart';
 import 'workbench_surface_treatment.dart';
@@ -2110,6 +2111,7 @@ class _ActivityBar extends StatelessWidget {
             item: item,
             active: active,
             onTap: onTap,
+            position: position,
             theme: theme,
           )
         : _BaseActivityBarIcon(
@@ -2184,9 +2186,9 @@ class _BaseActivityBarIcon extends StatelessWidget {
       width: WorkbenchLayoutConstants.activityBarIndicatorWidth,
     );
     final onRight = position == WorkbenchSidebarPosition.right;
-    return Tooltip(
+    return WorkbenchHover(
       message: item.label,
-      preferBelow: false,
+      position: _activityBarHoverPosition(position),
       child: GestureDetector(
         onTap: onTap,
         child: Container(
@@ -2216,16 +2218,28 @@ class _BaseActivityBarIcon extends StatelessWidget {
 /// unselected item fills the same shape in its own tokens
 /// (§spec:modern-ui-surfaces). The affordance changed, so the item carries a
 /// hover state the border indicator never needed.
+/// The side an activity bar item's hover opens on: away from the bar's window
+/// edge. `activitybarPart.ts` passes `HoverPosition.RIGHT` while the side bar
+/// is on the left and `HoverPosition.LEFT` while it is on the right
+/// (§spec:hovers).
+WorkbenchHoverPosition _activityBarHoverPosition(
+  WorkbenchSidebarPosition position,
+) => position == WorkbenchSidebarPosition.right
+    ? WorkbenchHoverPosition.left
+    : WorkbenchHoverPosition.right;
+
 class _ActivityBarIcon extends StatefulWidget {
   final ActivityBarItem item;
   final bool active;
   final VoidCallback onTap;
+  final WorkbenchSidebarPosition position;
   final WorkbenchTheme theme;
 
   const _ActivityBarIcon({
     required this.item,
     required this.active,
     required this.onTap,
+    required this.position,
     required this.theme,
   });
 
@@ -2266,9 +2280,9 @@ class _ActivityBarIconState extends State<_ActivityBarIcon> {
         : hovered
         ? theme.activityBarItemHoverForeground
         : theme.activityBarInactiveForeground;
-    return Tooltip(
+    return WorkbenchHover(
       message: widget.item.label,
-      preferBelow: false,
+      position: _activityBarHoverPosition(widget.position),
       child: MouseRegion(
         // A bare GestureDetector supplies no cursor, so the pointer stays an
         // arrow over a clickable target without this.
@@ -2599,7 +2613,9 @@ class _Sidebar extends StatelessWidget {
       data: workbenchMenuThemeData(context),
       child: MenuAnchor(
         menuChildren: menuChildren,
-        builder: (context, controller, child) => IconButton(
+        builder: (context, controller, child) => WorkbenchHover(
+          message: 'Views and More Actions…',
+          child: IconButton(
           icon: const Icon(
             Codicons.more,
             size: WorkbenchLayoutConstants.iconMd,
@@ -2611,12 +2627,12 @@ class _Sidebar extends StatelessWidget {
             theme,
             foreground: theme.descriptionForeground,
           ),
-          tooltip: 'Views and More Actions…',
           visualDensity: VisualDensity.compact,
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(),
           onPressed: () =>
               controller.isOpen ? controller.close() : controller.open(),
+          ),
         ),
       ),
     );

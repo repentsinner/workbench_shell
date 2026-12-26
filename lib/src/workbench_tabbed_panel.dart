@@ -4,6 +4,7 @@ import 'codicons.dart';
 import 'connected_tab_indicator.dart';
 import 'layout_constants.dart';
 import 'theming/hover_style.dart';
+import 'workbench_hover.dart';
 import 'workbench_panel.dart';
 import 'workbench_surface_treatment.dart';
 import 'workbench_theme.dart';
@@ -320,7 +321,9 @@ class _WorkbenchTabbedPanelState extends State<WorkbenchTabbedPanel>
       ],
     );
 
-    final Widget closeButton = IconButton(
+    final Widget closeButton = WorkbenchHover(
+      message: widget.closeButtonTooltip,
+      child: IconButton(
       icon: const Icon(
         Codicons.close,
         size: WorkbenchLayoutConstants.iconMd,
@@ -329,12 +332,12 @@ class _WorkbenchTabbedPanelState extends State<WorkbenchTabbedPanel>
       // Hover paints from the shell's own token, not from the host's icon
       // button theme (§spec:hover-canon).
       style: toolbarHoverStyle(theme, foreground: theme.descriptionForeground),
-      tooltip: widget.closeButtonTooltip,
       onPressed: widget.onTogglePanel,
       padding: const EdgeInsets.all(WorkbenchLayoutConstants.spacingSize40),
       constraints: const BoxConstraints(
         minWidth: WorkbenchLayoutConstants.iconXl,
         minHeight: WorkbenchLayoutConstants.iconXl,
+      ),
       ),
     );
 

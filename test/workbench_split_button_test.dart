@@ -261,6 +261,8 @@ void main() {
     testWidgets('the disclosure carries the canon title', (tester) async {
       await tester.pumpWidget(host(onPressed: () {}));
       expect(find.byTooltip('More Actions...'), findsOneWidget);
+      // §spec:hovers: the shell hover, not a Material tooltip.
+      expect(find.byType(Tooltip), findsNothing);
     });
   });
 

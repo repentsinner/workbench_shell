@@ -1096,6 +1096,44 @@ void main() {
       expect(decorator, dropdownPaint);
     });
   });
+
+  group('host tooltips (§spec:hovers)', () {
+    test('take the editorHoverWidget tokens and the hover delay', () {
+      final chrome = testWorkbenchTheme;
+      final theme = applyWorkbenchChrome(ThemeData.dark(), chrome);
+      final tooltip = theme.tooltipTheme;
+      final decoration = tooltip.decoration! as BoxDecoration;
+      expect(decoration.color, chrome.editorHoverBackground);
+      final border = decoration.border! as Border;
+      expect(border.top.color, chrome.editorHoverBorder);
+      expect(border.top.width, WorkbenchLayoutConstants.strokeThickness);
+      expect(
+        decoration.borderRadius,
+        const BorderRadius.all(
+          Radius.circular(WorkbenchLayoutConstants.cornerRadiusLarge),
+        ),
+      );
+      expect(tooltip.textStyle?.color, chrome.editorHoverForeground);
+      expect(tooltip.textStyle?.fontSize, WorkbenchLayoutConstants.hoverFontSize);
+      expect(tooltip.padding, WorkbenchLayoutConstants.hoverPadding);
+      expect(tooltip.preferBelow, isFalse);
+      expect(
+        tooltip.waitDuration,
+        WorkbenchLayoutConstants.hoverDelayFor(theme.platform),
+      );
+    });
+
+    test('wait 1500ms when the host theme targets macOS', () {
+      final theme = applyWorkbenchChrome(
+        ThemeData.dark().copyWith(platform: TargetPlatform.macOS),
+        testWorkbenchTheme,
+      );
+      expect(
+        theme.tooltipTheme.waitDuration,
+        const Duration(milliseconds: 1500),
+      );
+    });
+  });
 }
 
 class _FakeDomainExtension extends ThemeExtension<_FakeDomainExtension> {

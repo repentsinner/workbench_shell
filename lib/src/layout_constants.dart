@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 /// Geometry constants for the VS Code-style workbench layout.
@@ -760,4 +761,65 @@ class WorkbenchLayoutConstants {
 
   /// 4px — progress bar track height inside a notification card.
   static const double notificationProgressBarHeight = 4.0;
+
+  // ==================== HOVERS (§spec:hovers) ====================
+  //
+  // The compact workbench hover shell chrome shows on its items, from
+  // [`hover.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/platform/hover/browser/hover.css),
+  // [`hoverWidget.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/hover/hoverWidget.css)
+  // and [`hover.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/platform/hover/browser/hover.ts).
+
+  /// `workbench.hover.delay` on macOS:
+  /// [`workbench.contribution.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/workbench.contribution.ts)
+  /// registers `isMacintosh ? 1500 : 500`.
+  static const Duration hoverDelayMacOS = Duration(milliseconds: 1500);
+
+  /// `workbench.hover.delay` everywhere but macOS.
+  static const Duration hoverDelay = Duration(milliseconds: 500);
+
+  /// The platform's `workbench.hover.delay` default.
+  static Duration hoverDelayFor(TargetPlatform platform) =>
+      platform == TargetPlatform.macOS ? hoverDelayMacOS : hoverDelay;
+
+  /// How long after a hover hides the next one shows without the delay.
+  /// `hover.ts` `WorkbenchHoverDelegate.timeLimit = 200`.
+  static const Duration hoverInstantWindow = Duration(milliseconds: 200);
+
+  /// The hover's fade in. `hoverWidget.css`
+  /// `.monaco-hover.fade-in { animation: fadein 100ms linear }`.
+  static const Duration hoverFadeInDuration = Duration(milliseconds: 100);
+
+  /// 5px — `hover.css` `.monaco-hover.workbench-hover { border-radius: 5px }`.
+  /// Under the Modern UI treatment `roundedCorners.css` takes the hover to
+  /// [cornerRadiusLarge].
+  static const double hoverRadius = 5.0;
+
+  /// 12px — `hover.css` `.workbench-hover.compact { font-size: 12px }`. The
+  /// workbench hover delegate always shows the compact hover.
+  static const double hoverFontSize = 12.0;
+
+  /// 19px — `hover.css` `.workbench-hover { line-height: 19px }`.
+  static const double hoverLineHeight = 19.0;
+
+  /// `hover.css` `.workbench-hover.compact .hover-contents { padding: 2px 8px }`.
+  static const EdgeInsets hoverPadding = EdgeInsets.symmetric(
+    vertical: spacingSize20,
+    horizontal: spacingSize80,
+  );
+
+  /// 700px — `hover.css` `.workbench-hover { max-width: 700px }`.
+  static const double hoverMaxWidth = 700.0;
+
+  /// 2px — the margin a hover keeps from the window edge.
+  /// [`hoverWidget.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/platform/hover/browser/hoverWidget.ts)
+  /// `Constants.HoverWindowEdgeMargin`.
+  static const double hoverWindowEdgeMargin = 2.0;
+
+  /// The shadow a floating overlay casts. Workbench `style.css`
+  /// `--vscode-shadow-lg: 0 0 12px rgba(0, 0, 0, 0.14)`, which `hover.css`
+  /// applies to the hover.
+  static const BoxShadow overlayShadow = BoxShadow(
+    color: Color(0x24000000),
+    blurRadius: 12.0,
+  );
 }

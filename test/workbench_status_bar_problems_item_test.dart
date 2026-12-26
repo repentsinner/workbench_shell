@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench_shell/src/workbench_hover.dart';
 import 'package:workbench_shell/workbench_shell.dart';
 
 import 'test_theme.dart';
@@ -106,7 +107,7 @@ void main() {
         ),
       );
 
-      final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
+      final tooltip = tester.widget<WorkbenchHover>(find.byType(WorkbenchHover));
       expect(tooltip.message, '3 errors, 1 warnings, 4 info');
     });
 
@@ -124,7 +125,7 @@ void main() {
         ),
       );
 
-      final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
+      final tooltip = tester.widget<WorkbenchHover>(find.byType(WorkbenchHover));
       expect(tooltip.message, '3 errors, 1 warnings');
     });
 
@@ -141,7 +142,7 @@ void main() {
         ),
       );
 
-      final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
+      final tooltip = tester.widget<WorkbenchHover>(find.byType(WorkbenchHover));
       expect(tooltip.message, 'Problems');
     });
 

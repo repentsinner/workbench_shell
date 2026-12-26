@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench_shell/src/workbench_hover.dart';
 import 'package:workbench_shell/src/workbench_surface_treatment.dart';
 import 'package:workbench_shell/workbench_shell.dart';
 
@@ -111,6 +112,20 @@ void main() {
         ),
       );
       expect(find.byIcon(Codicons.info), findsOneWidget);
+      // §spec:hovers: the info glyph shows the shell hover, not a Material
+      // tooltip.
+      expect(find.byType(Tooltip), findsNothing);
+      expect(
+        tester
+            .widget<WorkbenchHover>(
+              find.ancestor(
+                of: find.byIcon(Codicons.info),
+                matching: find.byType(WorkbenchHover),
+              ),
+            )
+            .message,
+        'helpful',
+      );
     });
 
     testWidgets('omits tooltip icon when null', (tester) async {

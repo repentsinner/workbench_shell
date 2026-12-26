@@ -4,6 +4,7 @@ import 'package:meta/meta.dart';
 
 import 'codicons.dart';
 import 'layout_constants.dart';
+import 'workbench_hover.dart';
 import 'workbench_surface_treatment.dart';
 import 'workbench_theme.dart';
 
@@ -499,7 +500,7 @@ class _WorkbenchViewPaneState extends State<WorkbenchViewPane> {
           ),
           if (widget.infoTooltip != null) ...[
             const SizedBox(width: WorkbenchLayoutConstants.spacingSize80),
-            Tooltip(
+            WorkbenchHover(
               message: widget.infoTooltip!,
               child: Icon(
                 Codicons.info,

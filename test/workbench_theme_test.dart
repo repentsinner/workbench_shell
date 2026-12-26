@@ -2131,4 +2131,81 @@ void main() {
       }
     });
   });
+  group('WorkbenchTheme hover tokens (§spec:hovers)', () {
+    test('chain through editorWidget.* to the registry defaults', () {
+      // editorColors.ts: editorHoverWidget.background → editorWidget.background
+      // (#252526 dark / #F3F3F3 light); foreground → editorWidget.foreground
+      // → foreground; border → editorWidget.border, which is
+      // transparent(editorWidget.foreground, 0.2).
+      final dark = WorkbenchTheme.fromVscodeColorMap(
+        const VscodeColorMap(name: 'D', baseType: 'vs-dark', colors: {}),
+      );
+      expect(dark.editorHoverBackground, const Color(0xFF252526));
+      expect(dark.editorHoverForeground, dark.foreground);
+      expect(
+        dark.editorHoverBorder,
+        dark.foreground.withValues(alpha: dark.foreground.a * 0.2),
+      );
+      final light = WorkbenchTheme.fromVscodeColorMap(
+        const VscodeColorMap(name: 'L', baseType: 'vs', colors: {}),
+      );
+      expect(light.editorHoverBackground, const Color(0xFFF3F3F3));
+      expect(light.editorHoverForeground, light.foreground);
+    });
+
+    test('follow editorWidget.* when the hover keys are unset', () {
+      final theme = WorkbenchTheme.fromVscodeColorMap(
+        loader.parse('''
+        {
+          "name": "Widget",
+          "type": "vs-dark",
+          "colors": {
+            "editorWidget.background": "#010203",
+            "editorWidget.foreground": "#040506",
+            "editorWidget.border": "#070809"
+          }
+        }
+        '''),
+      );
+      expect(theme.editorHoverBackground, const Color(0xFF010203));
+      expect(theme.editorHoverForeground, const Color(0xFF040506));
+      expect(theme.editorHoverBorder, const Color(0xFF070809));
+    });
+
+    test('read the editorHoverWidget keys', () {
+      final theme = WorkbenchTheme.fromVscodeColorMap(
+        loader.parse('''
+        {
+          "name": "Hover",
+          "type": "vs-dark",
+          "colors": {
+            "editorWidget.background": "#FFFFFF",
+            "editorHoverWidget.background": "#0A0B0C",
+            "editorHoverWidget.foreground": "#0D0E0F",
+            "editorHoverWidget.border": "#101112"
+          }
+        }
+        '''),
+      );
+      expect(theme.editorHoverBackground, const Color(0xFF0A0B0C));
+      expect(theme.editorHoverForeground, const Color(0xFF0D0E0F));
+      expect(theme.editorHoverBorder, const Color(0xFF101112));
+    });
+
+    test('copyWith, lerp and equality carry the tokens', () {
+      final base = WorkbenchTheme.fromVscodeColorMap(
+        const VscodeColorMap(name: 'X', baseType: 'vs-dark', colors: {}),
+      );
+      const red = Color(0xFFFF0000);
+      for (final changed in [
+        base.copyWith(editorHoverBackground: red),
+        base.copyWith(editorHoverForeground: red),
+        base.copyWith(editorHoverBorder: red),
+      ]) {
+        expect(changed, isNot(base));
+        expect(changed.hashCode, isNot(base.hashCode));
+        expect(base.lerp(changed, 1), changed);
+      }
+    });
+  });
 }

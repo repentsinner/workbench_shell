@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench_shell/src/workbench_hover.dart';
 import 'package:workbench_shell/src/workbench_surface_treatment.dart';
 import 'package:workbench_shell/workbench_shell.dart';
 
@@ -337,7 +338,7 @@ void main() {
           ),
         ),
       );
-      expect(find.byType(Tooltip), findsOneWidget);
+      expect(find.byType(WorkbenchHover), findsOneWidget);
     });
 
     testWidgets('rounds its ink response at the controls tier', (tester) async {
