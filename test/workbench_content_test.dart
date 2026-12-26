@@ -1034,19 +1034,24 @@ void main() {
       expect(find.byKey(viewPaneHeaderRuleKey), findsOneWidget);
     });
 
-    testWidgets('keeps the canonical height when both tokens are null', (
+    testWidgets('rules in surface.border when both tokens are unset', (
       tester,
     ) async {
+      final theme = themeWith();
       await tester.pumpWidget(
         wrapWith(
-          themeWith(),
+          theme,
           const WorkbenchViewPane(title: 'Hello', child: Text('body')),
         ),
       );
-      // Neither token paints — but the header height is the treatment's, not
-      // the row's intrinsic height, so a stack measures the same either way.
+      // paneHeaders.css paints the rule in
+      // `sideBarSectionHeader.border ?? surface.border`, and the header
+      // height is the treatment's, not the row's intrinsic height.
+      expect(theme.sideBarSectionHeaderBorder, isNull);
       expect(surfaceDecoration(tester).color, isNull);
-      expect(find.byKey(viewPaneHeaderRuleKey), findsNothing);
+      final ruleFinder = find.byKey(viewPaneHeaderRuleKey);
+      expect(ruleFinder, findsOneWidget);
+      expect(tester.widget<ColoredBox>(ruleFinder).color, theme.surfaceBorder);
       expect(
         tester.getSize(surface().first).height,
         WorkbenchLayoutConstants.viewPaneHeaderHeight,

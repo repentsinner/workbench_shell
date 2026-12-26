@@ -355,8 +355,9 @@ class _WorkbenchViewPaneState extends State<WorkbenchViewPane> {
   /// a short rule inset one spacing step from each end of the header box and
   /// drawn *within* the canonical height, so a header still measures that
   /// height, not that height + 1. It is suppressed above the first pane in a
-  /// stack ([WorkbenchViewPane.showTopRule]) and whenever the border token is
-  /// null.
+  /// stack ([WorkbenchViewPane.showTopRule]). `paneHeaders.css` paints it in
+  /// `sideBarSectionHeader.border`, falling back to `surface.border`, so the
+  /// rule draws even when the theme leaves the section-header token unset.
   ///
   /// The focus ring sits one [WorkbenchLayoutConstants.spacingSize20] inside
   /// the header box: upstream negates that step as the focus outline's offset
@@ -398,7 +399,7 @@ class _WorkbenchViewPaneState extends State<WorkbenchViewPane> {
   }
 
   Widget _withHeaderChrome(WorkbenchTheme theme, Widget header) {
-    final rule = theme.sideBarSectionHeaderBorder;
+    final rule = theme.sideBarSectionHeaderBorder ?? theme.surfaceBorder;
     const inset = WorkbenchLayoutConstants.spacingSize40;
     const ringOffset = WorkbenchLayoutConstants.spacingSize20;
     return SizedBox(
@@ -415,7 +416,7 @@ class _WorkbenchViewPaneState extends State<WorkbenchViewPane> {
             fit: StackFit.expand,
             children: [
               header,
-              if (rule != null && widget.showTopRule)
+              if (widget.showTopRule)
                 Positioned(
                   top: 0,
                   left: inset,

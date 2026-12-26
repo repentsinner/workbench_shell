@@ -436,6 +436,9 @@ void main() {
             height: 300,
             child: WorkbenchTabbedPanel(tabs: tabs(), onTogglePanel: () {}),
           ),
+          // The base treatment tints through the panelTitle.* tokens; the
+          // Modern UI rail reads modernTab.* instead.
+          modernUI: false,
         ),
       );
       await tester.pumpAndSettle();
@@ -444,7 +447,7 @@ void main() {
       // inactive; initial focus is 'a' (rendered as 'OUTPUT').
       final inactiveLabel = find.descendant(
         of: find.byType(TabBar),
-        matching: find.text('Debug Console'),
+        matching: find.text('DEBUG CONSOLE'),
       );
       expect(inactiveLabel, findsOneWidget);
 
@@ -597,13 +600,16 @@ void main() {
             height: 300,
             child: WorkbenchTabbedPanel(tabs: tabs(), onTogglePanel: () {}),
           ),
+          // The base treatment tints through the panelTitle.* tokens; the
+          // Modern UI rail reads modernTab.* instead.
+          modernUI: false,
         ),
       );
       await tester.pumpAndSettle();
 
       final activeLabel = find.descendant(
         of: find.byType(TabBar),
-        matching: find.text('Output'),
+        matching: find.text('OUTPUT'),
       );
       expect(activeLabel, findsOneWidget);
 

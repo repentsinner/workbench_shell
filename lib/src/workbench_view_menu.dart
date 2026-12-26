@@ -445,8 +445,8 @@ ButtonStyle workbenchMenuButtonStyle(WorkbenchTheme workbench) {
   );
   return ButtonStyle(
     // The highlighted row paints a real fill rather than an ink overlay, so
-    // a translucent `menu.selectionBackground` (2026 Dark) composites over
-    // the panel the way it does upstream.
+    // a translucent `list.hoverBackground` composites over the panel the
+    // way it does upstream.
     backgroundColor: WidgetStateProperty.resolveWith(
       (states) =>
           _isRowHighlighted(states) ? selectionBackground : Colors.transparent,
@@ -511,7 +511,7 @@ MenuStyle workbenchMenuPanelStyle(WorkbenchTheme workbench) {
   );
 }
 
-/// Whether a popup row draws its `menu.selection*` state. VS Code highlights
+/// Whether a popup row draws its highlighted state. VS Code highlights
 /// the row under the pointer and the row keyboard focus has landed on, and
 /// keeps that highlight while the row is pressed.
 bool _isRowHighlighted(Set<WidgetState> states) =>
