@@ -4,6 +4,7 @@ import '../layout_constants.dart';
 import '../workbench_theme.dart';
 import '../workbench_view_menu.dart';
 import 'hover_style.dart';
+import 'scrollbar_style.dart';
 
 /// Compose the workbench chrome's Material theming onto a host's
 /// [base] [ThemeData].
@@ -372,6 +373,11 @@ ThemeData applyWorkbenchChrome(ThemeData base, WorkbenchTheme chrome) {
     // through `workbenchMenuThemeData`; this gives a host's menus the same
     // hairline (§spec:chrome-material-theming).
     dividerTheme: DividerThemeData(color: chrome.menuSeparatorBackground),
+    // Host scrollbars (§spec:scrollbars) take the shell's: upstream's slider
+    // colours at a fixed thickness. A [ThemeData] carries no surface
+    // treatment, so they take the Modern UI size and radius, the treatment
+    // the layout defaults to.
+    scrollbarTheme: workbenchScrollbarTheme(chrome, modernUI: true),
     // Text input (§spec:chrome-material-theming): a stock [TextField] or
     // [TextFormField] reads as VS Code's input box — `input.*` fill,
     // placeholder and hairline, dense single-line height and no floating

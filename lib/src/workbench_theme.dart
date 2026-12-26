@@ -203,8 +203,9 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
   final Color tabDragAndDropBorder;
 
   /// The editor tab strip's scrollbar slider — VS Code
-  /// `scrollbarSlider.background` (§spec:editor-tab-overflow). The package
-  /// themes no other scrollbar.
+  /// `scrollbarSlider.background` (§spec:editor-tab-overflow). Shell scroll
+  /// regions and the chrome's Material scrollbars take the same slider
+  /// family (§spec:scrollbars).
   final Color scrollbarSliderBackground;
 
   /// The slider while the pointer is over it —
@@ -213,6 +214,12 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
 
   /// The slider while dragged — `scrollbarSlider.activeBackground`.
   final Color scrollbarSliderActiveBackground;
+
+  /// The shadow along a scroll region's top edge once it has scrolled away
+  /// from the top — VS Code `scrollbar.shadow` (§spec:scrollbars). Optional
+  /// on the constructor, falling back to black, the dark registry default, so
+  /// a hand-built theme needs no new argument.
+  final Color scrollbarShadow;
 
   // ---- Input / dropdown / button ----
   final Color inputBackground;
@@ -790,6 +797,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? statusBarItemHoverBackground,
     Color? textLinkActiveForeground,
     Color? inputOptionHoverBackground,
+    Color? scrollbarShadow,
     Color? tabDivider,
     Color? connectedTabStripBackground,
     Color? modernPanelBorder,
@@ -806,6 +814,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
            toolbarHoverBackground ??
            listHoverBackground,
        textLinkActiveForeground = textLinkActiveForeground ?? accentForeground,
+       scrollbarShadow = scrollbarShadow ?? const Color(0xFF000000),
        inputOptionHoverBackground =
            inputOptionHoverBackground ??
            toolbarHoverBackground ??
@@ -1218,6 +1227,12 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
           const Color(0xFF000000).withValues(alpha: 0.6),
         ),
       ),
+      // miscColors.ts: scrollbar.shadow #000000 dark / #DDDDDD light
+      // (§spec:scrollbars).
+      scrollbarShadow: map.resolve(
+        'scrollbar.shadow',
+        dl(const Color(0xFF000000), const Color(0xFFDDDDDD)),
+      ),
       // Inputs / buttons
       inputBackground: map.resolve(
         'input.background',
@@ -1584,6 +1599,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? scrollbarSliderBackground,
     Color? scrollbarSliderHoverBackground,
     Color? scrollbarSliderActiveBackground,
+    Color? scrollbarShadow,
     Color? inputBackground,
     Color? inputForeground,
     Color? inputBorder,
@@ -1769,6 +1785,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       scrollbarSliderActiveBackground:
           scrollbarSliderActiveBackground ??
           this.scrollbarSliderActiveBackground,
+      scrollbarShadow: scrollbarShadow ?? this.scrollbarShadow,
       inputBackground: inputBackground ?? this.inputBackground,
       inputForeground: inputForeground ?? this.inputForeground,
       inputBorder: inputBorder ?? this.inputBorder,
@@ -2058,6 +2075,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
         scrollbarSliderActiveBackground,
         other.scrollbarSliderActiveBackground,
       ),
+      scrollbarShadow: c(scrollbarShadow, other.scrollbarShadow),
       inputBackground: c(inputBackground, other.inputBackground),
       inputForeground: c(inputForeground, other.inputForeground),
       inputBorder: c(inputBorder, other.inputBorder),
@@ -2374,6 +2392,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
               other.scrollbarSliderHoverBackground &&
           scrollbarSliderActiveBackground ==
               other.scrollbarSliderActiveBackground &&
+          scrollbarShadow == other.scrollbarShadow &&
           inputBackground == other.inputBackground &&
           inputForeground == other.inputForeground &&
           inputBorder == other.inputBorder &&
@@ -2544,6 +2563,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     scrollbarSliderBackground,
     scrollbarSliderHoverBackground,
     scrollbarSliderActiveBackground,
+    scrollbarShadow,
     inputBackground,
     inputForeground,
     inputBorder,

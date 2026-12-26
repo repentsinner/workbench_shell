@@ -4,6 +4,7 @@ import 'package:meta/meta.dart';
 
 import 'codicons.dart';
 import 'layout_constants.dart';
+import 'workbench_scroll_region.dart';
 import 'workbench_surface_treatment.dart';
 import 'workbench_theme.dart';
 
@@ -630,7 +631,7 @@ class _WorkbenchViewPaneState extends State<WorkbenchViewPane> {
           // the per-pane scroll boundary. A standalone pane renders the body
           // raw and grows to its content.
           if (widget.boundedBody)
-            Expanded(child: SingleChildScrollView(child: widget.child))
+            Expanded(child: WorkbenchScrollRegion(child: widget.child))
           else
             widget.child,
       ],
