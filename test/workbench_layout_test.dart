@@ -865,7 +865,7 @@ void main() {
       expect(ends, [WorkbenchLayoutConstants.sidebarDefaultWidth]);
     });
 
-    testWidgets('double-click resets the panel to the default height and '
+    testWidgets('double-click resets the panel to 0.4 of the band and '
         'commits it (§spec:workbench-layout)', (tester) async {
       final ends = <double>[];
       await tester.pumpWidget(
@@ -879,9 +879,11 @@ void main() {
       await tester.tapAt(center);
       await tester.pump();
 
+      // panelPart.ts `preferredHeight` is 0.4 of the height, which
+      // grid.ts `onDidSashReset` resizes the panel to.
       final reset =
-          _bandHeight(tester) *
-          WorkbenchLayoutConstants.panelDefaultHeightRatio;
+          _bandHeight(tester) * WorkbenchLayoutConstants.panelResetHeightRatio;
+      expect(WorkbenchLayoutConstants.panelResetHeightRatio, 0.4);
       expect(_sash(tester, Axis.vertical).value, closeTo(reset, 0.01));
       // Committed in pixels, as every other panel height is.
       expect(ends, hasLength(1));

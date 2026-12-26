@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench_shell/src/workbench_sash.dart';
+import 'package:workbench_shell/src/workbench_surface_treatment.dart';
 import 'package:workbench_shell/workbench_shell.dart';
 
 import 'test_theme.dart';
@@ -19,6 +20,7 @@ Widget sashApp({
   EdgeInsets highlightInset = EdgeInsets.zero,
   WorkbenchTheme? theme,
   Size size = const Size(24, 24),
+  bool modernUI = true,
 }) {
   final sash = WorkbenchSash(
     key: const Key('sash'),
@@ -37,8 +39,11 @@ Widget sashApp({
         ? null
         : ThemeData.dark().copyWith(extensions: [theme]),
     home: Scaffold(
-      body: Center(
-        child: SizedBox(width: size.width, height: size.height, child: sash),
+      body: WorkbenchSurfaceTreatment(
+        modernUI: modernUI,
+        child: Center(
+          child: SizedBox(width: size.width, height: size.height, child: sash),
+        ),
       ),
     ),
   );
@@ -104,51 +109,114 @@ void main() {
       await pumpSash(tester, axis: Axis.vertical, growSign: -1, value: 300);
       expect(sashCursor(tester), SystemMouseCursors.resizeDown);
     });
+
+    testWidgets('macOS uses col-resize and row-resize while free', (
+      tester,
+    ) async {
+      // sash.css: `.monaco-sash.mac.vertical { cursor: col-resize }` and
+      // `.mac.horizontal { cursor: row-resize }`; the minimum/maximum arrows
+      // are the same on every platform.
+      await pumpSash(tester, axis: Axis.horizontal, growSign: 1, value: 200);
+      expect(sashCursor(tester), SystemMouseCursors.resizeColumn);
+      await pumpSash(tester, axis: Axis.horizontal, growSign: 1, value: 100);
+      expect(sashCursor(tester), SystemMouseCursors.resizeRight);
+
+      await pumpSash(tester, axis: Axis.vertical, growSign: -1, value: 200);
+      expect(sashCursor(tester), SystemMouseCursors.resizeRow);
+      await pumpSash(tester, axis: Axis.vertical, growSign: -1, value: 300);
+      expect(sashCursor(tester), SystemMouseCursors.resizeDown);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
   });
 
-  testWidgets('highlight: none idle, subtle on hover, full while dragging', (
-    tester,
-  ) async {
+  group('highlight', () {
     const sashColor = Color(0xFF44AAFF);
-    await tester.pumpWidget(
-      sashApp(
-        axis: Axis.horizontal,
-        growSign: 1,
-        value: 200,
-        theme: testWorkbenchTheme.copyWith(sashHoverBorder: sashColor),
-        size: const Size(200, 200),
-      ),
+
+    Widget build({bool modernUI = true}) => sashApp(
+      axis: Axis.horizontal,
+      growSign: 1,
+      value: 200,
+      theme: testWorkbenchTheme.copyWith(sashHoverBorder: sashColor),
+      size: const Size(200, 200),
+      modernUI: modernUI,
     );
 
-    Color? bandColor() {
-      final boxes = tester.widgetList<ColoredBox>(
-        find.descendant(
-          of: find.byKey(const Key('sash')),
-          matching: find.byType(ColoredBox),
-        ),
-      );
-      return boxes.isEmpty ? null : boxes.first.color;
+    BoxDecoration? band(WidgetTester tester) {
+      final found = find.byKey(sashHighlightKey);
+      if (found.evaluate().isEmpty) return null;
+      return tester.widget<DecoratedBox>(found).decoration as BoxDecoration;
     }
 
-    // Idle: no highlight band.
-    expect(bandColor(), isNull);
+    Future<TestGesture> hover(WidgetTester tester) async {
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.byKey(const Key('sash'))));
+      await tester.pump();
+      return mouse;
+    }
 
-    // Hover: a subtle (half-alpha) band of the sash color.
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
-    addTearDown(mouse.removePointer);
-    await mouse.moveTo(tester.getCenter(find.byKey(const Key('sash'))));
-    await tester.pump();
-    expect(bandColor(), sashColor.withValues(alpha: sashColor.a * 0.5));
+    testWidgets('hover shows the full color after the hover delay', (
+      tester,
+    ) async {
+      // sash.ts adds `.hover` through a Delayer of `workbench.sash.hoverDelay`
+      // (300ms), and sash.css paints `.hover:before` in the full
+      // `sash.hoverBorder`.
+      await tester.pumpWidget(build());
+      expect(band(tester), isNull);
 
-    // Dragging: the full color.
-    final drag = await tester.startGesture(
-      tester.getCenter(find.byKey(const Key('sash'))),
-    );
-    await drag.moveBy(const Offset(10, 0));
-    await tester.pump();
-    expect(bandColor(), sashColor);
-    await drag.up();
+      await hover(tester);
+      expect(band(tester), isNull);
+      await tester.pump(
+        WorkbenchLayoutConstants.sashHoverDelay -
+            const Duration(milliseconds: 1),
+      );
+      expect(band(tester), isNull);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(band(tester)?.color, sashColor);
+    });
+
+    testWidgets('leaving before the delay shows nothing', (tester) async {
+      await tester.pumpWidget(build());
+      final mouse = await hover(tester);
+      await tester.pump(const Duration(milliseconds: 100));
+      await mouse.moveTo(Offset.zero);
+      await tester.pump(WorkbenchLayoutConstants.sashHoverDelay);
+      expect(band(tester), isNull);
+    });
+
+    testWidgets('dragging shows the full color at once', (tester) async {
+      await tester.pumpWidget(build());
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('sash'))),
+      );
+      await drag.moveBy(const Offset(10, 0));
+      await tester.pump();
+      expect(band(tester)?.color, sashColor);
+      await drag.up();
+      await tester.pump(WorkbenchLayoutConstants.sashHoverDelay);
+    });
+
+    testWidgets('rounds the band ends under the Modern UI treatment', (
+      tester,
+    ) async {
+      // roundedCorners.css: `.modern-ui .monaco-sash:before { border-radius:
+      // calc(var(--vscode-sash-hover-size) / 2) }`.
+      await tester.pumpWidget(build());
+      await hover(tester);
+      await tester.pump(WorkbenchLayoutConstants.sashHoverDelay);
+      expect(
+        band(tester)?.borderRadius,
+        BorderRadius.circular(WorkbenchLayoutConstants.sashHoverSize / 2),
+      );
+    });
+
+    testWidgets('keeps square ends with the treatment off', (tester) async {
+      await tester.pumpWidget(build(modernUI: false));
+      await hover(tester);
+      await tester.pump(WorkbenchLayoutConstants.sashHoverDelay);
+      expect(band(tester)?.color, sashColor);
+      expect(band(tester)?.borderRadius, isNull);
+    });
   });
 
   group('grip (§spec:modern-ui-surfaces)', () {
@@ -244,6 +312,10 @@ void main() {
       addTearDown(mouse.removePointer);
       await mouse.moveTo(tester.getCenter(find.byKey(const Key('sash'))));
       await tester.pump();
+      // sashHandles.css fades the grip on `.hover`, which arrives with the
+      // highlight after the hover delay.
+      expect(find.byKey(sashGripKey), findsOneWidget);
+      await tester.pump(WorkbenchLayoutConstants.sashHoverDelay);
       expect(find.byKey(sashGripKey), findsNothing);
 
       final drag = await tester.startGesture(
@@ -269,15 +341,10 @@ void main() {
       await mouse.addPointer(location: Offset.zero);
       addTearDown(mouse.removePointer);
       await mouse.moveTo(tester.getCenter(find.byKey(const Key('sash'))));
-      await tester.pump();
+      await tester.pump(WorkbenchLayoutConstants.sashHoverDelay);
 
       final sash = tester.getRect(find.byKey(const Key('sash')));
-      final band = tester.getRect(
-        find.descendant(
-          of: find.byKey(const Key('sash')),
-          matching: find.byType(ColoredBox),
-        ),
-      );
+      final band = tester.getRect(find.byKey(sashHighlightKey));
       expect(band.top - sash.top, closeTo(inset.top, 0.001));
       expect(sash.bottom - band.bottom, closeTo(inset.bottom, 0.001));
     });

@@ -36,10 +36,16 @@ class WorkbenchLayoutConstants {
   )
   static const double panelDefaultHeight = 200.0;
 
-  /// The share of the editor-and-panel height a panel with no seed opens at,
-  /// and returns to on a double-click. VS Code `layout.ts` sets
-  /// `PANEL_SIZE.defaultValue` to `mainContainerDimension.height / 3`.
+  /// The share of the editor-and-panel height a panel with no seed opens at.
+  /// VS Code `layout.ts` sets `PANEL_SIZE.defaultValue` to
+  /// `mainContainerDimension.height / 3`.
   static const double panelDefaultHeightRatio = 1 / 3;
+
+  /// The share of the editor-and-panel height a double-click on the panel
+  /// sash returns the panel to. VS Code `grid.ts` `onDidSashReset` resizes a
+  /// part to its preferred size, and `panelPart.ts` `preferredHeight` returns
+  /// `mainContainerDimension.height * 0.4`.
+  static const double panelResetHeightRatio = 0.4;
 
   /// Bottom panel minimum height. VS Code `panelPart.ts`
   /// `minimumHeight = 77`.
@@ -418,6 +424,12 @@ class WorkbenchLayoutConstants {
   /// Cross-axis thickness of a sash's hover/drag highlight band, centered in
   /// the hit target — VS Code's `--vscode-sash-hover-size`.
   static const double sashHoverSize = 4.0;
+
+  /// How long the pointer rests on a sash before its highlight appears. VS Code
+  /// `sash.ts` adds the `.hover` class through a `Delayer` of
+  /// `workbench.sash.hoverDelay`, registered with a default of 300 in
+  /// `sash.contribution.ts`. A drag shows the highlight at once.
+  static const Duration sashHoverDelay = Duration(milliseconds: 300);
 
   /// Diameter of one dot in an inter-part sash's persistent grip
   /// (§spec:modern-ui-surfaces). VS Code `sashHandles.css`
