@@ -58,8 +58,9 @@ class VscodeColorMap {
 
 /// Parses VS Code color theme JSON into a [VscodeColorMap].
 ///
-/// Handles `#RRGGBB` and `#RRGGBBAA` hex formats. Computes defaults for
-/// unspecified tokens based on the `type` field (`vs-dark` or `vs`).
+/// Handles `#RGB`, `#RGBA`, `#RRGGBB` and `#RRGGBBAA` hex formats. Computes
+/// defaults for unspecified tokens based on the `type` field (`vs-dark` or
+/// `vs`).
 class VscodeColorThemeLoader {
   const VscodeColorThemeLoader();
 
@@ -145,7 +146,7 @@ class VscodeColorThemeLoader {
     );
   }
 
-  /// Parse a hex color string: `#RRGGBB` or `#RRGGBBAA`.
+  /// Parse a hex color string: `#RGB`, `#RGBA`, `#RRGGBB` or `#RRGGBBAA`.
   ///
   /// Returns `null` for invalid input. Delegates to the shared
   /// [parseVscodeHexColor].
