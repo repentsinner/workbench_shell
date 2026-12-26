@@ -1227,6 +1227,19 @@ switches sidebars), or omit both and let the shell track the active
 container internally, seeded by `initialViewContainerId`. Reselecting the
 active container toggles sidebar visibility.
 
+**The activity bar follows upstream's geometry.** Its icons draw at
+24px (`iconActivityBar`, §spec:layout-constants-canon). With the Modern
+UI treatment off, the active item's stripe paints in
+`WorkbenchTheme.activityBarActiveBorder`, VS Code's
+`activityBar.activeBorder`, which resolves to `activityBar.foreground`
+when a theme omits it
+([`activitybarPart.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/activitybar/activitybarPart.ts)).
+The bar always runs the full height between the window top and the
+status bar, whatever the panel alignment, because upstream gives it its
+own grid column outside the editor-and-panel branch
+([`layout.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/layout.ts)
+`arrangeMiddleSectionNodes`).
+
 **Resize seams share one canonical sash.** The sidebar-width, the
 bottom-panel-height, and the view-stack pane boundaries
 (§spec:view-stack) all resize through one internal sash primitive, so
@@ -2528,12 +2541,18 @@ host-selectable through the controlled/uncontrolled seam above
 (`initialPanelAlignment`, or `panelAlignment` plus
 `onPanelAlignmentChanged`): `center` spans the editor only (both side
 bars run full height past it — the §spec:workbench-layout default),
-`justify` spans the full width (neither side bar runs past it), `left`
+`justify` spans every side bar (neither side bar runs past it), `left`
 abuts the left edge's side bar (which runs full height) and spans the
-rest, and `right` mirrors `left`.
+rest, and `right` mirrors `left`. The activity bar is not a side bar
+here: it runs full height under every alignment
+(§spec:workbench-layout), so a panel spanning the primary side bar stops
+at the activity bar. Under the Modern UI treatment that panel keeps the
+inter-card gap from the rail, and the rail rounds the corner the
+shortened side bar no longer covers
+([`floatingPanels.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/media/floatingPanels.css)).
 
 **Why re-parenting, not a layout solver.** Each alignment reduces to one
-question per screen edge: does that edge's bar group run full height
+question per screen edge: does that edge's side bar run full height
 (outside the panel's horizontal band) or stop at the panel's top (inside
 it)? Center = both outside; justify = both inside; left/right = one of
 each. The four values are therefore two booleans realized by *where the
@@ -3888,6 +3907,7 @@ and makes a stale row visible on inspection.
 | Constant | Value | VS Code source | Verified |
 |---|---|---|---|
 | `activityBarWidth` | 48 | [`activitybarPart.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/activitybar/activitybarPart.ts) — `static readonly ACTIVITYBAR_WIDTH = 48`, applied by [`activitybarpart.css`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/activitybar/media/activitybarpart.css) as `width: var(--activity-bar-width, 48px)` | 1.138.0 |
+| `iconActivityBar` | 24 | [`activityaction.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/activitybar/media/activityaction.css) — `.action-label.codicon { font-size: var(--activity-bar-icon-size, 24px) }`; nothing sets the variable, so the base bar and the Modern UI rail both draw 24px | 1.148.0 |
 | `activityBarIndicatorWidth` | 2 | [`activityaction.css`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/activitybar/media/activityaction.css) — `.action-item.checked .active-item-indicator:before { border-left: 2px solid }`; cross-confirmed by [`activityBar.css`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/contrib/modernUI/browser/media/activityBar.css), whose override is commented "Drop the 2px left border indicator on the active item" | 1.138.0 |
 | `baseViewPaneHeaderHeight` | 22 | [`paneview.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/base/browser/ui/splitview/paneview.ts) — `DEFAULT_PANE_HEADER_SIZE = 22`, the band `viewPaneHeaderHeight` raises under the treatment (§spec:modern-ui-surfaces) | 1.138.0 |
 | `sidebarHeadingHeight` | 35 | [`part.css`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/media/part.css) — `.part > .title { height: 35px }`, the band `modernPartTitleHeight` tightens under the treatment (§spec:modern-ui-surfaces) | 1.138.0 |
@@ -3912,7 +3932,7 @@ default and records the rationale:
 |---|---|---|---|
 | `sidebarDefaultWidth` | 300 | VS Code persists last user width | Common starting point that fits an Explorer-plus-OUTLINE column without truncation on a 1440-wide screen |
 | `sidebarMaxWidth` | 600 | VS Code caps at ~75% of window width dynamically | Static cap keeps the shell from re-implementing VS Code's layout-service min/max negotiation |
-| Icon sizes (`iconXs`, `iconSm`, `iconMd`, `iconLg`, `iconXl`, `iconActivityBar`, `iconStatusBar`) | 12 / 14 / 16 / 20 / 24 / 30 / 17 | VS Code uses 16 for most codicons (`codiconFontSize` in `baseSizes.ts`), 12 for compact (`codiconFontSize.compact`) | Provides a scale around VS Code's 16 default for surfaces (close affordances, status indicators) where a single fixed icon size doesn't fit |
+| Icon sizes (`iconXs`, `iconSm`, `iconMd`, `iconLg`, `iconXl`, `iconStatusBar`) | 12 / 14 / 16 / 20 / 24 / 17 | VS Code uses 16 for most codicons (`codiconFontSize` in `baseSizes.ts`), 12 for compact (`codiconFontSize.compact`) | Provides a scale around VS Code's 16 default for surfaces (close affordances, status indicators) where a single fixed icon size doesn't fit |
 | `notificationProgressBarHeight` | 4 | not surfaced within search scope of VS Code source | Matches the visible progress bar height VS Code renders |
 
 **Panel tab strip: one container, not three constants.** VS Code

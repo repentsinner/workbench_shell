@@ -135,8 +135,10 @@ enum _CardEdgeKind {
   perimeter,
 
   /// A neighbouring card, on the edge that leads. Under the leading-margin
-  /// convention this card reserves the gap, which compact closes. Only ever
-  /// appears on `left` or `top`.
+  /// convention this card reserves the gap, which compact closes. Appears on
+  /// `left` or `top`, and on the right of a panel that meets a right-hand
+  /// activity bar, which cannot supply the gap without parting from its side
+  /// bar.
   gap,
 
   /// A neighbouring card, on the edge that trails — the neighbour already
@@ -203,6 +205,10 @@ class _PartFrame extends StatelessWidget {
   final Color borderColor;
   final Border? baseBorder;
   final bool cedesSeam;
+
+  /// Whether the neighbour across the seam stops short of this card's bottom,
+  /// so the seam side's lower corner is exposed and rounds like an outer one.
+  final bool seamStopsShort;
   final Widget child;
 
   const _PartFrame({
@@ -214,6 +220,7 @@ class _PartFrame extends StatelessWidget {
     required this.child,
     this.baseBorder,
     this.cedesSeam = false,
+    this.seamStopsShort = false,
   });
 
   static const _stroke = WorkbenchLayoutConstants.strokeThickness;
@@ -297,6 +304,16 @@ class _PartFrame extends StatelessWidget {
     topLeft: _corner,
     bottomLeft: _corner,
   );
+  static const _outerFlushUpperLeft = BorderRadius.only(
+    topRight: _corner,
+    bottomRight: _corner,
+    bottomLeft: _corner,
+  );
+  static const _outerFlushUpperRight = BorderRadius.only(
+    topLeft: _corner,
+    bottomLeft: _corner,
+    bottomRight: _corner,
+  );
   static const _faceAll = BorderRadius.all(_faceCorner);
   static const _faceFlushLeft = BorderRadius.only(
     topRight: _faceCorner,
@@ -306,10 +323,22 @@ class _PartFrame extends StatelessWidget {
     topLeft: _faceCorner,
     bottomLeft: _faceCorner,
   );
+  static const _faceFlushUpperLeft = BorderRadius.only(
+    topRight: _faceCorner,
+    bottomRight: _faceCorner,
+    bottomLeft: _faceCorner,
+  );
+  static const _faceFlushUpperRight = BorderRadius.only(
+    topLeft: _faceCorner,
+    bottomLeft: _faceCorner,
+    bottomRight: _faceCorner,
+  );
 
   BorderRadius get _outerRadius => density.cardRadius == 0
       ? BorderRadius.zero
       : switch (_seamEdge) {
+          _CardEdge.left when seamStopsShort => _outerFlushUpperLeft,
+          _CardEdge.right when seamStopsShort => _outerFlushUpperRight,
           _CardEdge.left => _outerFlushLeft,
           _CardEdge.right => _outerFlushRight,
           null => _outerAll,
@@ -318,6 +347,8 @@ class _PartFrame extends StatelessWidget {
   BorderRadius get _faceRadius => density.cardRadius == 0
       ? BorderRadius.zero
       : switch (_seamEdge) {
+          _CardEdge.left when seamStopsShort => _faceFlushUpperLeft,
+          _CardEdge.right when seamStopsShort => _faceFlushUpperRight,
           _CardEdge.left => _faceFlushLeft,
           _CardEdge.right => _faceFlushRight,
           null => _faceAll,
@@ -1402,19 +1433,28 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
       // With the side bar collapsed there is no card to connect to, so the
       // rail closes up as a standalone card — every corner rounded, and on the
       // right it supplies the gap the missing side bar used to lead with.
+      // The rail is its own grid column and always runs full height to the
+      // status bar, whatever the panel alignment (`layout.ts`
+      // `arrangeMiddleSectionNodes`), so its bottom edge always meets chrome.
       edges: onRight
           ? (
               left: _sidebarVisible ? _CardEdgeKind.seam : _CardEdgeKind.gap,
               top: _CardEdgeKind.perimeter,
               right: _CardEdgeKind.perimeter,
-              bottom: groupBottomEdge(rightInside),
+              bottom: _CardEdgeKind.perimeter,
             )
           : (
               left: _CardEdgeKind.perimeter,
               top: _CardEdgeKind.perimeter,
               right: _sidebarVisible ? _CardEdgeKind.seam : _CardEdgeKind.led,
-              bottom: groupBottomEdge(leftInside),
+              bottom: _CardEdgeKind.perimeter,
             ),
+      // A side bar lifted into the panel's band stops at the panel's top while
+      // the rail runs on past it, exposing the rail's lower corner on the seam
+      // side; upstream rounds it (`floatingPanels.css`, "Round the rail corner
+      // exposed beyond the attached side bar").
+      seamStopsShort:
+          _sidebarVisible && primaryInside && widget.showBottomPanel,
     );
 
     // Primary side bar (collapsible), on the activity bar's edge.
@@ -1526,14 +1566,24 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
     // A bar group lifted into the band sits above the panel rather than beside
     // it, so that side of the panel faces the window and takes the perimeter
     // gutter instead of an inter-card gap.
+    // The rail never lifts into the band, so a panel spanning beneath the
+    // primary side bar meets the rail instead of the window. On the left the
+    // panel leads with the gap toward it; on the right the panel supplies the
+    // gap itself, which the rail cannot add without also parting from the side
+    // bar above it (`floatingPanels.css`) — unless the side bar is hidden and
+    // the rail already reserves that gap.
     final _CardEdges panelEdges = (
       left: !leftInside && leadingCard
           ? leadingEditorEdge
-          : _CardEdgeKind.perimeter,
+          : (leftInside && !onRight
+                ? _CardEdgeKind.gap
+                : _CardEdgeKind.perimeter),
       top: _CardEdgeKind.gap,
       right: !rightInside && trailingCard
           ? _CardEdgeKind.led
-          : _CardEdgeKind.perimeter,
+          : (rightInside && onRight
+                ? (_sidebarVisible ? _CardEdgeKind.gap : _CardEdgeKind.led)
+                : _CardEdgeKind.perimeter),
       bottom: _CardEdgeKind.perimeter,
     );
 
@@ -1610,12 +1660,14 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
 
     // The activity bar and primary side bar travel together to the selected
     // edge; the secondary side bar sits on the editor's opposite edge
-    // (§spec:sidebar-position, §spec:secondary-sidebar). On the right the order
-    // mirrors so the activity bar stays outermost against the window edge.
-    // Grouped by screen edge so panel alignment can place each group inside or
-    // outside the panel's horizontal band.
-    final leftGroup = onRight ? [secondarySidebar] : [activityBar, sidebar];
-    final rightGroup = onRight ? [sidebar, activityBar] : [secondarySidebar];
+    // (§spec:sidebar-position, §spec:secondary-sidebar). The activity bar stays
+    // outermost against the window edge and always runs full height: upstream
+    // gives it its own grid column outside the editor-and-panel branch for
+    // every alignment (`layout.ts` `arrangeMiddleSectionNodes`). Only the side
+    // bars are grouped by screen edge, so panel alignment places each group
+    // inside or outside the panel's horizontal band.
+    final leftGroup = onRight ? [secondarySidebar] : [sidebar];
+    final rightGroup = onRight ? [sidebar] : [secondarySidebar];
 
     // The band column holds the editor (beside any "inside" bars) above the
     // panel, so the panel spans the band's width. "Outside" bars are siblings of
@@ -1652,9 +1704,11 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
     );
 
     final rowChildren = [
+      if (!onRight) activityBar,
       if (!leftInside) ...leftGroup,
       bandColumn,
       if (!rightInside) ...rightGroup,
+      if (onRight) activityBar,
     ];
 
     // The treatment and its density reach parts the layout does not build —
@@ -2025,6 +2079,10 @@ class _ActivityBar extends StatelessWidget {
   /// (§spec:modern-ui-surfaces).
   final bool modernUI;
 
+  /// Whether the primary side bar stops at the panel's top while the rail runs
+  /// on to the status bar, exposing the rail's lower seam-side corner.
+  final bool seamStopsShort;
+
   const _ActivityBar({
     super.key,
     required this.mainItems,
@@ -2037,6 +2095,7 @@ class _ActivityBar extends StatelessWidget {
     required this.edges,
     required this.density,
     required this.modernUI,
+    required this.seamStopsShort,
   });
 
   @override
@@ -2064,6 +2123,7 @@ class _ActivityBar extends StatelessWidget {
         edges: edges,
         density: density,
         modernUI: modernUI,
+        seamStopsShort: seamStopsShort,
         background: theme.activityBarBackground,
         borderColor: theme.surfaceBorder,
         // Upstream states the zone margins as two rules — a `margin-top` on
@@ -2180,7 +2240,7 @@ class _BaseActivityBarIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final indicator = BorderSide(
-      color: active ? theme.activityBarForeground : Colors.transparent,
+      color: active ? theme.activityBarActiveBorder : Colors.transparent,
       width: WorkbenchLayoutConstants.activityBarIndicatorWidth,
     );
     final onRight = position == WorkbenchSidebarPosition.right;

@@ -31,6 +31,14 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
   final Color activityBarForeground;
   final Color activityBarInactiveForeground;
 
+  /// Active-item stripe of the base activity bar, drawn on the bar's outer
+  /// edge with the Modern UI treatment off. VS Code `activityBar.activeBorder`,
+  /// registered as `activityBar.foreground` in dark and light themes; the
+  /// `activitybarPart.ts` theming participant paints the indicator's
+  /// `border-left-color` from it. Defaults to [activityBarForeground] when a
+  /// hand-built theme omits it.
+  final Color activityBarActiveBorder;
+
   /// Fill behind the selected activity bar icon. VS Code
   /// `modernActivityBarItem.activeBackground`, which defaults through
   /// `modernTab.activeBackground` to `list.inactiveSelectionBackground`.
@@ -793,8 +801,11 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? tabDivider,
     Color? connectedTabStripBackground,
     Color? modernPanelBorder,
+    Color? activityBarActiveBorder,
     this._connectedEditorTabHoverBackground,
-  }) : tabDivider = tabDivider ?? tabBorder,
+  }) : activityBarActiveBorder =
+           activityBarActiveBorder ?? activityBarForeground,
+       tabDivider = tabDivider ?? tabBorder,
        connectedTabStripBackground =
            connectedTabStripBackground ?? editorGroupHeaderTabsBackground,
        modernPanelBorder =
@@ -1062,6 +1073,12 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       activityBarForeground: map.resolve(
         'activityBar.foreground',
         const Color(0xFFFFFFFF),
+      ),
+      // VS Code: registerColor('activityBar.activeBorder',
+      // { dark: ACTIVITY_BAR_FOREGROUND, light: ACTIVITY_BAR_FOREGROUND }).
+      activityBarActiveBorder: map.resolve(
+        'activityBar.activeBorder',
+        map.resolve('activityBar.foreground', const Color(0xFFFFFFFF)),
       ),
       // VS Code: transparent(activityBar.foreground, 0.4).
       activityBarInactiveForeground: map.resolve(
@@ -1545,6 +1562,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? activityBarBorder,
     Color? activityBarForeground,
     Color? activityBarInactiveForeground,
+    Color? activityBarActiveBorder,
     Color? activityBarItemActiveBackground,
     Color? activityBarItemActiveForeground,
     Color? activityBarItemHoverBackground,
@@ -1707,6 +1725,8 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
           activityBarForeground ?? this.activityBarForeground,
       activityBarInactiveForeground:
           activityBarInactiveForeground ?? this.activityBarInactiveForeground,
+      activityBarActiveBorder:
+          activityBarActiveBorder ?? this.activityBarActiveBorder,
       activityBarItemActiveBackground:
           activityBarItemActiveBackground ??
           this.activityBarItemActiveBackground,
@@ -1964,6 +1984,10 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       activityBarInactiveForeground: c(
         activityBarInactiveForeground,
         other.activityBarInactiveForeground,
+      ),
+      activityBarActiveBorder: c(
+        activityBarActiveBorder,
+        other.activityBarActiveBorder,
       ),
       activityBarItemActiveBackground: c(
         activityBarItemActiveBackground,
@@ -2326,6 +2350,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
           activityBarForeground == other.activityBarForeground &&
           activityBarInactiveForeground ==
               other.activityBarInactiveForeground &&
+          activityBarActiveBorder == other.activityBarActiveBorder &&
           activityBarItemActiveBackground ==
               other.activityBarItemActiveBackground &&
           activityBarItemActiveForeground ==
@@ -2505,6 +2530,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     activityBarBorder,
     activityBarForeground,
     activityBarInactiveForeground,
+    activityBarActiveBorder,
     activityBarItemActiveBackground,
     activityBarItemActiveForeground,
     activityBarItemHoverBackground,
