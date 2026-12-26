@@ -184,6 +184,13 @@ class WorkbenchLayoutConstants {
   /// sits at this height, not this height + 1.
   static const double baseViewPaneHeaderHeight = 22.0;
 
+  /// Leading margin of a non-collapsible view pane's title. VS Code
+  /// `paneviewlet.css` hides the twisty container on a `.not-collapsible`
+  /// header and sets `.not-collapsible .title { margin-left: 8px }`, so a lone
+  /// pane's title sits 8px in rather than in the twisty's place
+  /// (§spec:section-disclosure).
+  static const double viewPaneNonCollapsibleTitleIndent = spacingSize80;
+
   /// View-pane minimum body height. The default floor below which an expanded
   /// pane's apportioned body never shrinks (§spec:view-stack); a view
   /// descriptor's `minimumBodySize` replaces it for that pane

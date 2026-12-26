@@ -820,6 +820,112 @@ void main() {
       final actionY = tester.getCenter(find.byKey(actionKey)).dy;
       expect((titleY - actionY).abs(), lessThan(1.0));
     });
+
+    testWidgets('actions appear while the pointer is over the pane body', (
+      tester,
+    ) async {
+      // paneview.css reveals on `.pane:hover`, so the whole pane — body
+      // included — is the hover target, not only the header.
+      await tester.pumpWidget(
+        wrapWithTheme(
+          WorkbenchViewPane(
+            title: 'Hello',
+            actions: [actionWidget],
+            child: const SizedBox(height: 100, child: Text('body')),
+          ),
+        ),
+      );
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await gesture.addPointer(location: Offset.zero);
+      addTearDown(gesture.removePointer);
+      await gesture.moveTo(tester.getCenter(find.text('body')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(actionKey), findsOneWidget);
+
+      // Leaving the pane hides them again.
+      await gesture.moveTo(const Offset(799, 599));
+      await tester.pumpAndSettle();
+      expect(find.byKey(actionKey), findsNothing);
+    });
+
+    testWidgets('actions appear while focus is within the pane body', (
+      tester,
+    ) async {
+      // paneview.css reveals on `.pane:focus-within`: a focused control in
+      // the body reveals the header actions.
+      final bodyNode = FocusNode(debugLabel: 'body control');
+      addTearDown(bodyNode.dispose);
+      await tester.pumpWidget(
+        wrapWithTheme(
+          WorkbenchViewPane(
+            title: 'Hello',
+            actions: [actionWidget],
+            child: Focus(focusNode: bodyNode, child: const Text('body')),
+          ),
+        ),
+      );
+      expect(find.byKey(actionKey), findsNothing);
+      bodyNode.requestFocus();
+      await tester.pumpAndSettle();
+      expect(find.byKey(actionKey), findsOneWidget);
+
+      bodyNode.unfocus();
+      await tester.pumpAndSettle();
+      expect(find.byKey(actionKey), findsNothing);
+    });
+
+    testWidgets('body hover does not tint the header', (tester) async {
+      // The Modern UI hover tint stays on `.pane-header:hover`
+      // (paneHeaders.css); only the action reveal widens to the pane.
+      await tester.pumpWidget(
+        wrapWithTheme(
+          const WorkbenchViewPane(
+            title: 'Hello',
+            child: SizedBox(height: 100, child: Text('body')),
+          ),
+        ),
+      );
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await gesture.addPointer(location: Offset.zero);
+      addTearDown(gesture.removePointer);
+      await gesture.moveTo(tester.getCenter(find.text('body')));
+      await tester.pumpAndSettle();
+      final decoration =
+          tester
+                  .widget<DecoratedBox>(
+                    find.byKey(viewPaneHeaderSurfaceKey).first,
+                  )
+                  .decoration
+              as BoxDecoration;
+      expect(decoration.color, isNull);
+    });
+
+    testWidgets('a long title truncates with an ellipsis on one line', (
+      tester,
+    ) async {
+      // paneviewlet.css: `h3.title { white-space: nowrap; text-overflow:
+      // ellipsis; overflow: hidden }`.
+      const longTitle = 'A very long pane title that cannot fit the header';
+      await tester.pumpWidget(
+        wrapWithTheme(
+          const Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 120,
+              child: WorkbenchViewPane(title: longTitle, child: Text('body')),
+            ),
+          ),
+        ),
+      );
+      final title = tester.widget<Text>(find.text(longTitle));
+      expect(title.maxLines, 1);
+      expect(title.softWrap, isFalse);
+      expect(title.overflow, TextOverflow.ellipsis);
+      expect(
+        tester.getSize(find.byKey(viewPaneHeaderSurfaceKey)).height,
+        WorkbenchLayoutConstants.viewPaneHeaderHeight,
+      );
+    });
   });
 
   group('WorkbenchViewPane header chrome (§spec:modern-ui-surfaces)', () {
@@ -983,25 +1089,27 @@ void main() {
       expect(bodyTop - headerBottom, closeTo(0, 0.5));
     });
 
-    testWidgets('non-collapsible header reserves the twisty space (titles '
-        'align)', (tester) async {
+    testWidgets('non-collapsible header drops the twisty and indents its '
+        'title 8px', (tester) async {
       await tester.pumpWidget(
         wrapWith(
           themeWith(background: band, border: rule),
-          Column(
-            children: [
-              _collapsiblePane(title: 'Collapsible', child: const Text('a')),
-              const WorkbenchViewPane(title: 'Static', child: Text('b')),
-            ],
-          ),
+          const WorkbenchViewPane(title: 'Static', child: Text('b')),
         ),
       );
-      // VS Code always renders the twisty container, so a non-collapsible
-      // header keeps the indent: its title aligns with a collapsible pane's
-      // rather than sliding into the chevron's place (§spec:section-disclosure).
-      final collapsibleX = tester.getTopLeft(find.text('Collapsible')).dx;
-      final staticX = tester.getTopLeft(find.text('Static')).dx;
-      expect(staticX, closeTo(collapsibleX, 0.5));
+      // paneviewlet.css hides `.not-collapsible .twisty-container` and gives
+      // the title `margin-left: 8px`, after padding.css's leading
+      // `spacing-size40` header padding.
+      final surfaceX = tester.getTopLeft(surface()).dx;
+      final titleX = tester.getTopLeft(find.text('Static')).dx;
+      expect(
+        titleX - surfaceX,
+        closeTo(
+          WorkbenchLayoutConstants.spacingSize40 +
+              WorkbenchLayoutConstants.spacingSize80,
+          0.5,
+        ),
+      );
     });
 
     testWidgets('header sits at the pane-header height (rule absorbed)', (
