@@ -1338,6 +1338,26 @@ A tappable item hovers to `statusBarItem.hoverBackground`, a
 translucent tint that reads over any status bar colour
 (§spec:hover-canon).
 
+**Item geometry**. Each item pads its label 5px on either side and
+keeps a 3px margin outside it, per `statusbarpart.css`; at compact
+density under the Modern UI treatment the padding is 4px and the
+margin 2px, per `statusBar.css`. The hover and press fills cover the
+padded label and not the margin, so two neighbouring fills never
+touch. The first leading and last trailing items drop their label
+margin to attach to the bar's corners (§spec:modern-ui-surfaces):
+with the treatment off they pad the label 8px and sit 2px in from the
+bar's edge. Status bar glyphs render at 16px, the codicon default.
+
+**Press state**. A pressed item shall paint
+`statusBarItem.activeBackground` (18% white in every non-high-contrast
+theme) in place of the hover fill, and shall draw no ripple or
+splash; both fills switch with no transition.
+
+**Numerals**. Status bar text shall use tabular figures, matching
+`font-variant-numeric: tabular-nums` on `.statusbar-item`, so a count
+or cursor position that changes keeps its width. A host text style
+that sets its own font features keeps them.
+
 `WorkbenchStatusBarProblemsItem` is the VS Code "Problems"
 indicator: severity counts rendered with role-coloured icons and
 a single tap target that the host binds to open whatever
@@ -3235,9 +3255,9 @@ and its progress notifications show their severity's glyph.
 **Size**: a codicon renders at 16px, the `codicon.css` default, so chrome
 glyphs take `iconMd`. The notification severity glyph takes
 `iconNotificationSeverity` (18px), the one override VS Code applies
-(§spec:layout-constants-canon). Status-bar glyphs take `iconStatusBar`, the
-size host status-bar icons share, so a problems glyph and a host glyph in the
-same bar line up.
+(§spec:layout-constants-canon). Status-bar glyphs take `iconStatusBar`, also
+16px, the size host status-bar icons share, so a problems glyph and a host
+glyph in the same bar line up.
 
 ### Editor-derived Surfaces §spec:editor-derived-surfaces
 
@@ -3900,6 +3920,11 @@ and makes a stale row visible on inspection.
 | `editorMinHeight` | 70 | [`editor.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/editor.ts) — `DEFAULT_EDITOR_MIN_DIMENSIONS = new Dimension(220, 70)` | 1.148.0 |
 | `notificationCardWidth` | 450 | [`notificationsToasts.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/notifications/notificationsToasts.ts) — `private static readonly MAX_WIDTH = 450` | 1.138.0 |
 | `iconNotificationSeverity` | 18 | [`notificationsList.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/media/notificationsList.css) — `.notification-list-item-icon { font-size: 18px }`, the one codicon the workbench draws above the 16px default | 1.148.0 |
+| `statusBarItemLabelPadding` | 5 | [`statusbarpart.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/statusbar/media/statusbarpart.css) — `.statusbar-item-label { padding: 0 5px }` | 1.148.0 |
+| `statusBarItemMargin` | 3 | [`statusbarpart.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/statusbar/media/statusbarpart.css) — `.statusbar-item-label { margin-left: 3px; margin-right: 3px }` | 1.148.0 |
+| `statusBarEdgeItemOuterPadding` | 2 | [`statusbarpart.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/statusbar/media/statusbarpart.css) — `.statusbar-item.left.first-visible-item { padding-left: 2px }`, mirrored for the last right item | 1.148.0 |
+| `statusBarEdgeLabelPadding` | 8 | [`statusbarpart.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/statusbar/media/statusbarpart.css) — `first-visible-item > .statusbar-item-label { padding-left: 8px; padding-right: 8px }` | 1.148.0 |
+| `iconStatusBar` | 16 | [`codicon.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/codicons/codicon/codicon.css) — `font: normal normal normal 16px/1 codicon`; `statusbarpart.css` sizes no status bar codicon | 1.148.0 |
 
 **Constants without a VS Code peer.** Some
 `WorkbenchLayoutConstants` slots intentionally diverge because
@@ -3912,7 +3937,7 @@ default and records the rationale:
 |---|---|---|---|
 | `sidebarDefaultWidth` | 300 | VS Code persists last user width | Common starting point that fits an Explorer-plus-OUTLINE column without truncation on a 1440-wide screen |
 | `sidebarMaxWidth` | 600 | VS Code caps at ~75% of window width dynamically | Static cap keeps the shell from re-implementing VS Code's layout-service min/max negotiation |
-| Icon sizes (`iconXs`, `iconSm`, `iconMd`, `iconLg`, `iconXl`, `iconActivityBar`, `iconStatusBar`) | 12 / 14 / 16 / 20 / 24 / 30 / 17 | VS Code uses 16 for most codicons (`codiconFontSize` in `baseSizes.ts`), 12 for compact (`codiconFontSize.compact`) | Provides a scale around VS Code's 16 default for surfaces (close affordances, status indicators) where a single fixed icon size doesn't fit |
+| Icon sizes (`iconXs`, `iconSm`, `iconMd`, `iconLg`, `iconXl`, `iconActivityBar`) | 12 / 14 / 16 / 20 / 24 / 30 | VS Code uses 16 for most codicons (`codiconFontSize` in `baseSizes.ts`), 12 for compact (`codiconFontSize.compact`) | Provides a scale around VS Code's 16 default for surfaces (close affordances, status indicators) where a single fixed icon size doesn't fit |
 | `notificationProgressBarHeight` | 4 | not surfaced within search scope of VS Code source | Matches the visible progress bar height VS Code renders |
 
 **Panel tab strip: one container, not three constants.** VS Code

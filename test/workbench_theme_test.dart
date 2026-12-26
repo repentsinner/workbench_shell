@@ -382,6 +382,48 @@ void main() {
       );
     });
 
+    test('statusBarItem.activeBackground resolves from the colors map', () {
+      final map = loader.parse('''
+        {
+          "name": "Status Active",
+          "type": "vs-dark",
+          "colors": { "statusBarItem.activeBackground": "#11223344" }
+        }
+        ''');
+      final theme = WorkbenchTheme.fromVscodeColorMap(map);
+      expect(theme.statusBarItemActiveBackground, const Color(0x44112233));
+    });
+
+    test('statusBarItem.activeBackground falls back to the registry '
+        'default', () {
+      // VS Code `theme.ts` registers 18% white for both dark and light themes.
+      final dark = WorkbenchTheme.fromVscodeColorMap(
+        const VscodeColorMap(name: 'D', baseType: 'vs-dark', colors: {}),
+      );
+      final light = WorkbenchTheme.fromVscodeColorMap(
+        const VscodeColorMap(name: 'L', baseType: 'vs', colors: {}),
+      );
+      expect(dark.statusBarItemActiveBackground, const Color(0x2EFFFFFF));
+      expect(light.statusBarItemActiveBackground, const Color(0x2EFFFFFF));
+    });
+
+    test('statusBarItemActiveBackground takes part in copyWith, lerp and '
+        'equality', () {
+      final base = WorkbenchTheme.fromVscodeColorMap(
+        const VscodeColorMap(name: 'B', baseType: 'vs-dark', colors: {}),
+      );
+      final changed = base.copyWith(
+        statusBarItemActiveBackground: const Color(0xFF654321),
+      );
+      expect(changed.statusBarItemActiveBackground, const Color(0xFF654321));
+      expect(changed, isNot(base));
+      expect(changed.hashCode, isNot(base.hashCode));
+      expect(
+        base.lerp(changed, 1).statusBarItemActiveBackground,
+        const Color(0xFF654321),
+      );
+    });
+
     test('textLink.activeForeground resolves from the colors map', () {
       final map = loader.parse('''
         {

@@ -144,6 +144,14 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
   /// [toolbarHoverBackground], so a hand-built theme needs no new argument.
   final Color statusBarItemHoverBackground;
 
+  /// Pressed status bar item fill. VS Code `statusBarItem.activeBackground`,
+  /// whose registry default is 18% white in both dark and light themes;
+  /// `statusbarpart.css` paints it on `a:active` in place of the hover fill.
+  /// Optional on the constructor, falling back to
+  /// [statusBarItemHoverBackground], so a hand-built theme needs no new
+  /// argument.
+  final Color statusBarItemActiveBackground;
+
   // ---- Editor tab strip (§spec:editor-tab-rendering) ----
   /// Fill behind the editor tab strip — VS Code
   /// `editorGroupHeader.tabsBackground`.
@@ -788,6 +796,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? inputOptionActiveForeground,
     Color? toolbarHoverBackground,
     Color? statusBarItemHoverBackground,
+    Color? statusBarItemActiveBackground,
     Color? textLinkActiveForeground,
     Color? inputOptionHoverBackground,
     Color? tabDivider,
@@ -802,6 +811,11 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
        inputOptionActiveForeground = inputOptionActiveForeground ?? foreground,
        toolbarHoverBackground = toolbarHoverBackground ?? listHoverBackground,
        statusBarItemHoverBackground =
+           statusBarItemHoverBackground ??
+           toolbarHoverBackground ??
+           listHoverBackground,
+       statusBarItemActiveBackground =
+           statusBarItemActiveBackground ??
            statusBarItemHoverBackground ??
            toolbarHoverBackground ??
            listHoverBackground,
@@ -1167,6 +1181,10 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       statusBarItemHoverBackground: map.resolve(
         'statusBarItem.hoverBackground',
         dl(const Color(0x1FFFFFFF), const Color(0x1F000000)),
+      ),
+      statusBarItemActiveBackground: map.resolve(
+        'statusBarItem.activeBackground',
+        const Color(0x2EFFFFFF),
       ),
       // Editor tab strip (§spec:editor-tab-rendering), from theme.ts.
       editorGroupHeaderTabsBackground: editorGroupHeaderTabsBackground,
@@ -1568,6 +1586,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     Color? statusBarBorder,
     Color? statusBarForeground,
     Color? statusBarItemHoverBackground,
+    Color? statusBarItemActiveBackground,
     Color? editorGroupHeaderTabsBackground,
     Color? tabActiveBackground,
     Color? tabInactiveBackground,
@@ -1742,6 +1761,8 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       statusBarForeground: statusBarForeground ?? this.statusBarForeground,
       statusBarItemHoverBackground:
           statusBarItemHoverBackground ?? this.statusBarItemHoverBackground,
+      statusBarItemActiveBackground:
+          statusBarItemActiveBackground ?? this.statusBarItemActiveBackground,
       editorGroupHeaderTabsBackground:
           editorGroupHeaderTabsBackground ??
           this.editorGroupHeaderTabsBackground,
@@ -2017,6 +2038,10 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
       statusBarItemHoverBackground: c(
         statusBarItemHoverBackground,
         other.statusBarItemHoverBackground,
+      ),
+      statusBarItemActiveBackground: c(
+        statusBarItemActiveBackground,
+        other.statusBarItemActiveBackground,
       ),
       editorGroupHeaderTabsBackground: c(
         editorGroupHeaderTabsBackground,
@@ -2354,6 +2379,8 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
           statusBarBorder == other.statusBarBorder &&
           statusBarForeground == other.statusBarForeground &&
           statusBarItemHoverBackground == other.statusBarItemHoverBackground &&
+          statusBarItemActiveBackground ==
+              other.statusBarItemActiveBackground &&
           editorGroupHeaderTabsBackground ==
               other.editorGroupHeaderTabsBackground &&
           tabActiveBackground == other.tabActiveBackground &&
@@ -2528,6 +2555,7 @@ class WorkbenchTheme extends ThemeExtension<WorkbenchTheme> {
     statusBarBorder,
     statusBarForeground,
     statusBarItemHoverBackground,
+    statusBarItemActiveBackground,
     editorGroupHeaderTabsBackground,
     tabActiveBackground,
     tabInactiveBackground,
