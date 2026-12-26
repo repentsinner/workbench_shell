@@ -19,10 +19,12 @@ import 'package:meta/meta.dart';
 import 'codicons.dart';
 import 'connected_tab_indicator.dart';
 import 'layout_constants.dart';
+import 'workbench_context_menu.dart';
 import 'workbench_intents.dart';
 import 'workbench_layout_state.dart';
 import 'workbench_surface_treatment.dart';
 import 'workbench_theme.dart';
+import 'workbench_view_menu.dart';
 
 /// One editor the host offers as a tab in the editor area
 /// (§spec:editor-tabs).
@@ -58,12 +60,20 @@ class WorkbenchEditorTab {
   /// descriptor rebuilds it.
   final WidgetBuilder contentBuilder;
 
+  /// The host's entries for the tab's context menu (§spec:context-menus),
+  /// listed after the shell's Close entries. Each command-bearing entry
+  /// dispatches its intent like a View menu entry (§spec:action-dispatch), so
+  /// an intent that names this tab's [id] lets the host's action tell which
+  /// tab was right-clicked.
+  final List<WorkbenchMenuEntry> contextMenuEntries;
+
   const WorkbenchEditorTab({
     required this.id,
     required this.label,
     required this.contentBuilder,
     this.icon,
     this.isDirty = false,
+    this.contextMenuEntries = const [],
   });
 }
 
@@ -904,6 +914,59 @@ class _EditorTabStripState extends State<EditorTabStrip>
     );
   }
 
+  /// The tab's context menu (§spec:context-menus): the Close group of
+  /// upstream's `EditorTitleContext` menu (`editor.contribution.ts`), then the
+  /// host's entries. Every close is a request through the close handler, so
+  /// without one the menu holds the host's entries alone.
+  List<WorkbenchMenuEntry> _contextMenuEntries(WorkbenchEditorTab tab) {
+    final onClose = widget.onCloseRequested;
+    if (onClose == null) return tab.contextMenuEntries;
+    final ids = [for (final t in widget.tabs) t.id];
+    final index = ids.indexOf(tab.id);
+    void closeAll(Iterable<String> targets) {
+      for (final id in targets) {
+        onClose(id);
+      }
+    }
+
+    WorkbenchMenuEntry command(
+      String label,
+      VoidCallback run, {
+      bool enabled = true,
+    }) => WorkbenchViewMenuTab(
+      intent: ShellMenuCommandIntent(run, enabled: enabled),
+      label: label,
+    );
+    return [
+      command('Close', () => onClose(tab.id)),
+      // `EditorGroupEditorsCountContext.notEqualsTo('1')`.
+      command(
+        'Close Others',
+        () => closeAll(ids.where((id) => id != tab.id)),
+        enabled: ids.length > 1,
+      ),
+      // `ActiveEditorLastInGroupContext.toNegated()`, evaluated for the tab
+      // the menu opened on.
+      command(
+        'Close to the Right',
+        () => closeAll(ids.skip(index + 1)),
+        enabled: index < ids.length - 1,
+      ),
+      command(
+        'Close Saved',
+        () => closeAll([
+          for (final t in widget.tabs)
+            if (!t.isDirty) t.id,
+        ]),
+      ),
+      command('Close All', () => closeAll(ids)),
+      if (tab.contextMenuEntries.isNotEmpty) ...[
+        const WorkbenchMenuSeparator(),
+        ...tab.contextMenuEntries,
+      ],
+    ];
+  }
+
   /// Request the close of the tab with [id] from its close button, and skip
   /// the next reveal so a run of closes leaves the strip under the pointer.
   void _closeFromButton(String id) {
@@ -944,6 +1007,8 @@ class _EditorTabStripState extends State<EditorTabStrip>
         onClose: widget.onCloseRequested == null
             ? null
             : () => _closeFromButton(tab.id),
+        // A drag image is a picture of the tab and opens no menu.
+        contextMenuEntries: dragImage ? const [] : _contextMenuEntries(tab),
         theme: theme,
       );
     }
@@ -1509,6 +1574,9 @@ class _EditorTab extends StatefulWidget {
 
   /// Requests this tab's close. Null renders no close button.
   final VoidCallback? onClose;
+
+  /// The tab's context menu: the Close group, then the host's entries.
+  final List<WorkbenchMenuEntry> contextMenuEntries;
   final WorkbenchTheme theme;
 
   const _EditorTab({
@@ -1520,6 +1588,7 @@ class _EditorTab extends StatefulWidget {
     required this.metrics,
     required this.onSelected,
     required this.onClose,
+    required this.contextMenuEntries,
     required this.theme,
   });
 
@@ -1535,6 +1604,9 @@ class _EditorTabState extends State<_EditorTab> {
   /// dot back to the close glyph in the base treatment
   /// (`.action-label:not(:hover)::before`).
   bool _actionHovered = false;
+
+  /// The tab holds keyboard focus, which draws the `focusBorder` outline.
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
@@ -1602,15 +1674,40 @@ class _EditorTabState extends State<_EditorTab> {
       role: SemanticsRole.tab,
       selected: active,
       value: tab.isDirty ? 'unsaved changes' : null,
+      // The tab node itself carries focus, so assistive technology reads one
+      // node per tab rather than a focusable node nested inside it.
+      focusable: true,
+      focused: _focused,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _tabHovered = true),
         onExit: (_) => setState(() => _tabHovered = false),
-        child: GestureDetector(
-          onTap: widget.onSelected,
-          child: metrics.connected
-              ? _buildConnected(content)
-              : _buildBase(content),
+        // A focused tab hears the context-menu keys (§spec:context-menus).
+        // Only the active tab is a traversal stop, as upstream gives only the
+        // active tab `tabIndex = 0` (`multiEditorTabsControl.ts`).
+        child: WorkbenchContextMenuRegion(
+          entries: widget.contextMenuEntries,
+          child: Focus(
+            includeSemantics: false,
+            skipTraversal: !active,
+            onFocusChange: (focused) => setState(() => _focused = focused),
+            child: GestureDetector(
+              onTap: widget.onSelected,
+              // The workbench-wide `:focus` outline: one `focusBorder` stroke
+              // inside the tab's box, drawn over it so focus never reflows it.
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  border: _focused
+                      ? Border.all(color: theme.focusBorder)
+                      : null,
+                ),
+                child: metrics.connected
+                    ? _buildConnected(content)
+                    : _buildBase(content),
+              ),
+            ),
+          ),
         ),
       ),
     );

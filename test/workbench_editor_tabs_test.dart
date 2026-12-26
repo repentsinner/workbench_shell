@@ -18,12 +18,14 @@ WorkbenchEditorTab _tab(
   IconData? icon,
   bool isDirty = false,
   WidgetBuilder? contentBuilder,
+  List<WorkbenchMenuEntry> contextMenuEntries = const [],
 }) {
   return WorkbenchEditorTab(
     id: id,
     label: 'Tab $id',
     icon: icon,
     isDirty: isDirty,
+    contextMenuEntries: contextMenuEntries,
     contentBuilder: contentBuilder ?? (_) => Text('Content $id'),
   );
 }
@@ -457,6 +459,7 @@ void main() {
           label: 'Tab a',
           isSelected: true,
           hasSelectedState: true,
+          isFocusable: true,
           hasTapAction: true,
         ),
       );
@@ -466,6 +469,7 @@ void main() {
           label: 'Tab b',
           value: 'unsaved changes',
           hasSelectedState: true,
+          isFocusable: true,
           hasTapAction: true,
         ),
       );
@@ -2019,9 +2023,238 @@ void main() {
       expect(shown(), 'c');
     });
   });
+
+  group('Editor tab context menu (§spec:context-menus)', () {
+    const builtIns = [
+      'Close',
+      'Close Others',
+      'Close to the Right',
+      'Close Saved',
+      'Close All',
+    ];
+
+    Future<void> openMenu(WidgetTester tester, String id) async {
+      await tester.tap(find.text('Tab $id'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+    }
+
+    /// The menu row labelled [label].
+    MenuItemButton row(WidgetTester tester, String label) =>
+        tester.widget<MenuItemButton>(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byType(MenuItemButton),
+          ),
+        );
+
+    Future<void> choose(WidgetTester tester, String label) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('right-clicking a tab lists the Close entries in upstream '
+        'order, without activating the tab', (tester) async {
+      await tester.pumpWidget(
+        _layout(
+          editorTabs: [_tab('a'), _tab('b'), _tab('c')],
+          onEditorTabCloseRequested: (_) {},
+        ),
+      );
+      await openMenu(tester, 'b');
+      final rows = tester
+          .widgetList<MenuItemButton>(find.byType(MenuItemButton))
+          .map((button) => (button.child! as Text).data)
+          .toList();
+      expect(rows, builtIns);
+      // Upstream's mouse-down handler ignores every button but the primary.
+      expect(find.text('Content a'), findsOneWidget);
+    });
+
+    testWidgets('Close requests the close of the tab right-clicked', (
+      tester,
+    ) async {
+      final closed = <String>[];
+      await tester.pumpWidget(
+        _layout(
+          editorTabs: [_tab('a'), _tab('b'), _tab('c')],
+          onEditorTabCloseRequested: closed.add,
+        ),
+      );
+      await openMenu(tester, 'b');
+      await choose(tester, 'Close');
+      expect(closed, ['b']);
+    });
+
+    testWidgets('Close Others requests every other tab and is disabled with '
+        'one tab', (tester) async {
+      final closed = <String>[];
+      await tester.pumpWidget(
+        _layout(
+          editorTabs: [_tab('a'), _tab('b'), _tab('c')],
+          onEditorTabCloseRequested: closed.add,
+        ),
+      );
+      await openMenu(tester, 'b');
+      await choose(tester, 'Close Others');
+      expect(closed, ['a', 'c']);
+
+      await tester.pumpWidget(
+        _layout(editorTabs: [_tab('a')], onEditorTabCloseRequested: closed.add),
+      );
+      await openMenu(tester, 'a');
+      expect(row(tester, 'Close Others').onPressed, isNull);
+      expect(row(tester, 'Close').onPressed, isNotNull);
+    });
+
+    testWidgets('Close to the Right requests the tabs after it and is '
+        'disabled on the last tab', (tester) async {
+      final closed = <String>[];
+      await tester.pumpWidget(
+        _layout(
+          editorTabs: [_tab('a'), _tab('b'), _tab('c')],
+          onEditorTabCloseRequested: closed.add,
+        ),
+      );
+      await openMenu(tester, 'a');
+      await choose(tester, 'Close to the Right');
+      expect(closed, ['b', 'c']);
+
+      await openMenu(tester, 'c');
+      expect(row(tester, 'Close to the Right').onPressed, isNull);
+    });
+
+    testWidgets('Close Saved requests the clean tabs and Close All every tab', (
+      tester,
+    ) async {
+      final closed = <String>[];
+      await tester.pumpWidget(
+        _layout(
+          editorTabs: [_tab('a'), _tab('b', isDirty: true), _tab('c')],
+          onEditorTabCloseRequested: closed.add,
+        ),
+      );
+      await openMenu(tester, 'b');
+      await choose(tester, 'Close Saved');
+      expect(closed, ['a', 'c']);
+
+      closed.clear();
+      await openMenu(tester, 'a');
+      await choose(tester, 'Close All');
+      expect(closed, ['a', 'b', 'c']);
+    });
+
+    testWidgets('host entries follow the built-ins and dispatch their intent', (
+      tester,
+    ) async {
+      final invoked = <String>[];
+      await tester.pumpWidget(
+        Actions(
+          actions: {
+            _RevealIntent: CallbackAction<_RevealIntent>(
+              onInvoke: (intent) => invoked.add(intent.id),
+            ),
+          },
+          child: _layout(
+            editorTabs: [
+              _tab('a'),
+              _tab(
+                'b',
+                contextMenuEntries: const [
+                  WorkbenchViewMenuTab(
+                    intent: _RevealIntent('b'),
+                    label: 'Reveal',
+                  ),
+                ],
+              ),
+            ],
+            onEditorTabCloseRequested: (_) {},
+          ),
+        ),
+      );
+      await openMenu(tester, 'b');
+      final rows = tester
+          .widgetList<MenuItemButton>(find.byType(MenuItemButton))
+          .map((button) => (button.child! as Text).data)
+          .toList();
+      expect(rows, [...builtIns, 'Reveal']);
+      // A separator divides the built-in group from the host's.
+      expect(find.byType(Divider), findsOneWidget);
+      await choose(tester, 'Reveal');
+      expect(invoked, ['b']);
+    });
+
+    testWidgets('without a close handler the menu holds only host entries', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _layout(
+          editorTabs: [
+            _tab(
+              'a',
+              contextMenuEntries: const [
+                WorkbenchViewMenuTab(
+                  intent: _RevealIntent('a'),
+                  label: 'Reveal',
+                ),
+              ],
+            ),
+            _tab('b'),
+          ],
+        ),
+      );
+      await openMenu(tester, 'a');
+      expect(find.text('Reveal'), findsOneWidget);
+      expect(find.text('Close'), findsNothing);
+      expect(find.byType(Divider), findsNothing);
+
+      // A tab with nothing to offer opens nothing.
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      await openMenu(tester, 'b');
+      expect(find.byType(MenuItemButton), findsNothing);
+    });
+
+    testWidgets('Shift+F10 on the focused active tab opens its menu below it', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _layout(
+          editorTabs: [_tab('a'), _tab('b')],
+          onEditorTabCloseRequested: (_) {},
+        ),
+      );
+      await tester.pump();
+      // The active tab is the strip's one traversal stop, as upstream gives
+      // only the active tab a tabindex.
+      final focus = Focus.of(tester.element(find.text('Tab a')));
+      focus.requestFocus();
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+      expect(find.text('Close Others'), findsOneWidget);
+      final panel = find
+          .ancestor(
+            of: find.text('Close Others'),
+            matching: find.byWidgetPredicate(
+              (w) => w is Material && w.type == MaterialType.canvas,
+            ),
+          )
+          .first;
+      final tab = find.byKey(const ValueKey('editor-tab-a'));
+      expect(tester.getTopLeft(panel), tester.getBottomLeft(tab));
+    });
+  });
 }
 
 /// A host's own command bound to the same chord as the shell's close.
 class _HostCloseIntent extends Intent {
   const _HostCloseIntent();
+}
+
+class _RevealIntent extends Intent {
+  final String id;
+
+  const _RevealIntent(this.id);
 }
