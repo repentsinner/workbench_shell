@@ -1046,6 +1046,51 @@ void main() {
       );
     });
 
+    // baseColors.ts registers disabledForeground dark #CCCCCC80 and light
+    // #61616180; menu.ts paints a disabled row's label in it.
+    test('disabledForeground falls back to the registry literals', () {
+      expect(
+        WorkbenchTheme.fromVscodeColorMap(
+          const VscodeColorMap(name: 'X', baseType: 'vs-dark', colors: {}),
+        ).disabledForeground,
+        const Color(0x80CCCCCC),
+      );
+      expect(
+        WorkbenchTheme.fromVscodeColorMap(
+          const VscodeColorMap(name: 'X', baseType: 'vs', colors: {}),
+        ).disabledForeground,
+        const Color(0x80616161),
+      );
+    });
+
+    test('disabledForeground honours the theme token', () {
+      final theme = WorkbenchTheme.fromVscodeColorMap(
+        const VscodeColorMap(
+          name: 'X',
+          baseType: 'vs-dark',
+          colors: {'disabledForeground': Color(0xFF123456)},
+        ),
+      );
+      expect(theme.disabledForeground, const Color(0xFF123456));
+    });
+
+    test('copyWith, lerp and equality carry disabledForeground', () {
+      final base = WorkbenchTheme.fromVscodeColorMap(
+        const VscodeColorMap(name: 'X', baseType: 'vs-dark', colors: {}),
+      );
+      final changed = base.copyWith(
+        disabledForeground: const Color(0xFFFF0000),
+      );
+      expect(changed.disabledForeground, const Color(0xFFFF0000));
+      expect(changed, isNot(base));
+      expect(changed.hashCode, isNot(base.hashCode));
+      expect(base.lerp(changed, 1), changed);
+      expect(
+        base.copyWith(foreground: const Color(0xFF00FF00)).disabledForeground,
+        base.disabledForeground,
+      );
+    });
+
     test('lerp interpolates menu colours', () {
       final a = WorkbenchTheme.fromVscodeColorMap(
         const VscodeColorMap(name: 'A', baseType: 'vs-dark', colors: {}),

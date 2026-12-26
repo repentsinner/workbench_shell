@@ -889,8 +889,8 @@ active composite). This is what makes a hidden/shown view survive activity-bar
 switches. The title row is the matching port of VS Code's single
 `CompositePart` title area: **one** shared title chrome re-rendered for the
 active container (not per-container title DOM), reading and writing the same
-store — so toggling a checkbox updates both the active container's stack and
-the open popup's live check state.
+store — so toggling a checkbox updates the active container's stack, and the
+popup shows the same check state each time it opens.
 
 **Hidden panes keep their order slot; visible-view count drives
 collapsibility.** Hiding a view removes its pane from the stack but retains
@@ -923,6 +923,12 @@ defines. Because this surface is never the macOS system menu bar, the
 degradation) does not apply: the Views checkboxes draw native check state on
 every platform. The `⋯` glyph is the codicon `more`, the glyph VS Code's
 `toolBarMore` resolves to (§spec:chrome-icons).
+
+**Choosing a toggle closes the popup.** Upstream opens the overflow through
+its context-menu service, which hides the menu as soon as any of its actions
+runs ([`contextMenuHandler.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/platform/contextview/browser/contextMenuHandler.ts)
+`onActionRun`). A Views toggle therefore closes the popup like every other
+row, so hiding a second view takes a second visit to the `⋯` button.
 
 **Why this is chrome, not a form control**: the overflow button, the popup,
 and the Views toggles are shell-owned canonical chrome — the shell renders
@@ -1425,6 +1431,30 @@ release exposes native menu surfaces on Windows or Linux,
 `WorkbenchMenuBar` can switch render paths without changes to
 the descriptor model — the `WorkbenchMenuEntry` tree
 (§spec:menu-model) is platform-agnostic.
+
+**Popup geometry**: every in-window popup the shell opens — the
+Windows/Linux View menu, the view-container overflow
+(§spec:view-container-title) and the split-button menu
+(§spec:split-button) — takes upstream's menu geometry from
+[`menu.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/menu/menu.ts)
+`getMenuWidgetCSS`:
+
+- Row labels render at 13px (`.monaco-menu { font-size: 13px }`, which
+  the label inherits), the `bodyText` tier.
+- The panel rounds at `cornerRadius.large`, 8px. The rule sits in the
+  base stylesheet, so the radius holds with the Modern UI treatment off
+  (§spec:modern-ui-surfaces); `roundedCorners.css` only repeats it.
+- The panel is at least 160px wide (`min-width: 160px`,
+  `menuMinWidth`). The shell sets the minimum on each row rather than
+  on `MenuStyle.minimumSize`, because a `SubmenuButton` opens its panel
+  outside the width constraint; a host's own `MenuAnchor` under
+  `applyWorkbenchChrome` therefore keeps Flutter's natural width.
+- A submenu row ends in the codicon `chevron-right`
+  (`Codicon.menuSubmenu`) at 16px and 0.7 opacity, dropping to 0.4 on a
+  disabled row.
+- A disabled row's label paints `disabledForeground`
+  (`.action-item.disabled .action-label`), which `baseColors.ts`
+  registers as dark `#CCCCCC80` and light `#61616180`.
 
 **Menu bar theming**: the Windows/Linux strip resolves its
 background, foreground, hover, and border colours from
@@ -3091,6 +3121,7 @@ workbench CSS:
 | Sidebar / panel part title ("Explorer") | `fontRamp.css` — `.part > .title > .title-label h2` | 12 / w600 |
 | Sidebar pane header / `WorkbenchViewPane` | `fontRamp.css` — `.pane-header .title` | 12 / w600 |
 | Workbench body content | `part.css` — `.part > .content` | 13 / w400 |
+| Popup menu row label (`bodyText`) | `menu.ts` — `.monaco-menu { font-size: 13px }` | 13 / w400 |
 | Settings label / form label | `settingsEditor2.css` — `.setting-item-category` | 13 / w600 |
 | Status bar item | `statusbarpart.css` | 12 / w400 |
 | Button (default) | `button.css` | 12 / w400 |
@@ -3220,6 +3251,7 @@ at the same surface.
 | Panel close | `close` | [`panelActions.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/panel/panelActions.ts) — `panel-close` |
 | View pane twisty | `chevron-down` / `chevron-right` | [`viewPane.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/views/viewPane.ts) — `view-pane-container-expanded` / `-collapsed` |
 | View container `⋯` overflow | `more` | [`toolbar.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/toolbar/toolbar.ts) — `Codicon.toolBarMore`, which [`codicons.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/common/codicons.ts) maps to `more` |
+| Menu submenu indicator | `chevron-right` | [`menu.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/menu/menu.ts) — `Codicon.menuSubmenu`, which `codicons.ts` maps to `chevron-right` |
 | Split button disclosure | `chevron-down` | [`button.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/button/button.ts) — `Codicon.dropDownButton`, code point `0xeab4` in `codicons.ts` |
 | Notification severity | `error` / `warning` / `info` | [`notificationsViewer.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsViewer.ts) — `toSeverityIcon` |
 | Notification dismiss | `close` | [`notificationsActions.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/notificationsActions.ts) — `notifications-clear` |
@@ -3435,8 +3467,8 @@ Material widgets that draw a popup menu and a select, at the same flat
 compact sizing:
 
 - `MenuAnchor` / `SubmenuButton` / `MenuItemButton` / `MenuBar` — panel
-  fill `menu.background`, label `menu.foreground`, hairline
-  `menu.border`, highlighted row `menu.selectionBackground` /
+  fill `menu.background`, label `menu.foreground`, disabled label
+  `disabledForeground`, hairline `menu.border`, highlighted row `menu.selectionBackground` /
   `menu.selectionForeground`, separator `menu.separatorBackground`. A
   host's own `MenuBar` strip reads `menubar.*`, as the shell's does:
   Flutter routes a strip's top-level `SubmenuButton`s through the same
@@ -3899,6 +3931,7 @@ and makes a stale row visible on inspection.
 | `panelDefaultHeightRatio` | 1/3 | [`layout.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/layout.ts) — `PANEL_SIZE.defaultValue = … mainContainerDimension.height / 3` for a bottom panel | 1.148.0 |
 | `editorMinHeight` | 70 | [`editor.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/editor/editor.ts) — `DEFAULT_EDITOR_MIN_DIMENSIONS = new Dimension(220, 70)` | 1.148.0 |
 | `notificationCardWidth` | 450 | [`notificationsToasts.ts`](https://github.com/microsoft/vscode/blob/1.138.0/src/vs/workbench/browser/parts/notifications/notificationsToasts.ts) — `private static readonly MAX_WIDTH = 450` | 1.138.0 |
+| `menuMinWidth` | 160 | [`menu.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/base/browser/ui/menu/menu.ts) — `getMenuWidgetCSS` `.monaco-menu { min-width: 160px }` | 1.148.0 |
 | `iconNotificationSeverity` | 18 | [`notificationsList.css`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/browser/parts/notifications/media/notificationsList.css) — `.notification-list-item-icon { font-size: 18px }`, the one codicon the workbench draws above the 16px default | 1.148.0 |
 
 **Constants without a VS Code peer.** Some

@@ -593,7 +593,27 @@ void main() {
         testWorkbenchTheme.menuBackground,
       );
       expect(style?.elevation?.resolve({}), _menuElevation);
-      expect(style?.shape?.resolve({}), const RoundedRectangleBorder());
+      // menu.ts: `.monaco-menu { border-radius:
+      // var(--vscode-cornerRadius-large) }`.
+      expect(
+        style?.shape?.resolve({}),
+        const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(
+            Radius.circular(WorkbenchLayoutConstants.cornerRadiusLarge),
+          ),
+        ),
+      );
+    });
+
+    testWidgets('installs the chevron-right codicon as the submenu '
+        'indicator', (tester) async {
+      // menu.ts appends `Codicon.menuSubmenu`, registered as chevron-right.
+      final icon = result.menuTheme.submenuIcon?.resolve({});
+      expect(icon, isNotNull);
+      await tester.pumpWidget(
+        Directionality(textDirection: TextDirection.ltr, child: icon!),
+      );
+      expect(find.byIcon(Codicons.chevronRight), findsOneWidget);
     });
 
     test('installs the popup row theme from the menu.* family', () {

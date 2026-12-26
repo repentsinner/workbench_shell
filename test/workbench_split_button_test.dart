@@ -279,6 +279,24 @@ void main() {
         WorkbenchLayoutConstants.menuRowHeight,
       );
     });
+
+    testWidgets('opens at least the canon minimum menu width', (tester) async {
+      // menu.ts: `.monaco-menu { min-width: 160px }`.
+      await tester.pumpWidget(host(onPressed: () {}));
+      await tester.tap(disclosure);
+      await tester.pumpAndSettle();
+
+      final panel = find
+          .ancestor(
+            of: find.widgetWithText(MenuItemButton, 'Commit'),
+            matching: find.byType(Material),
+          )
+          .first;
+      expect(
+        tester.getSize(panel).width,
+        greaterThanOrEqualTo(WorkbenchLayoutConstants.menuMinWidth),
+      );
+    });
   });
 
   group('WorkbenchSplitButton tiers (§spec:split-button)', () {

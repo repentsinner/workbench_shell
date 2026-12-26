@@ -2427,9 +2427,7 @@ void main() {
       await tester.tap(find.widgetWithText(CheckboxMenuButton, 'Beta'));
       await tester.pumpAndSettle();
 
-      // Close the popup, switch to Search and back to Explorer.
-      await tester.tap(find.byIcon(Codicons.more));
-      await tester.pumpAndSettle();
+      // The toggle closed the popup; switch to Search and back to Explorer.
       await tester.tap(find.byIcon(Symbols.search_rounded));
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Symbols.folder_rounded));
@@ -2475,12 +2473,13 @@ void main() {
       expect(find.text('Views'), findsNothing);
       expect(find.widgetWithText(CheckboxMenuButton, 'Alpha'), findsOneWidget);
 
-      // Uncheck Beta straight from the root popup. The popup stays open
-      // (closeOnActivate: false), so the hidden pane is what disappears —
-      // its toggle row is still there to switch back on.
+      // Uncheck Beta straight from the root popup. Upstream hides a context
+      // menu once any of its actions runs (contextMenuHandler.ts
+      // onActionRun), so the popup closes and the pane leaves the stack.
       await tester.tap(find.widgetWithText(CheckboxMenuButton, 'Beta'));
       await tester.pumpAndSettle();
       expect(find.text('body-b'), findsNothing);
+      expect(find.widgetWithText(CheckboxMenuButton, 'Alpha'), findsNothing);
     });
 
     // Canon: the file explorer's pane header shows the workspace folder name

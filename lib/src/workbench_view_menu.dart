@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'codicons.dart';
 import 'layout_constants.dart';
 import 'workbench_intents.dart';
 import 'workbench_theme.dart';
@@ -268,7 +269,9 @@ class WorkbenchMenuBar extends StatelessWidget {
                 children: [
                   SubmenuButton(
                     style: _menuBarButtonStyle(workbench),
-                    menuChildren: _buildMaterialChildren(context, entries),
+                    menuChildren: workbenchMenuPanelChildren(
+                      _buildMaterialChildren(context, entries),
+                    ),
                     child: const Text('View'),
                   ),
                 ],
@@ -374,7 +377,9 @@ List<Widget> buildMaterialMenuChildren(
       switch (entry) {
         WorkbenchMenuSeparator() => const Divider(height: 1),
         WorkbenchMenuSubmenu(:final label, :final children) => SubmenuButton(
-          menuChildren: buildMaterialMenuChildren(context, children),
+          menuChildren: workbenchMenuPanelChildren(
+            buildMaterialMenuChildren(context, children),
+          ),
           child: Text(label),
         ),
         final WorkbenchMenuActionEntry entry => _EnableAwareMenuEntry(
@@ -409,7 +414,7 @@ ThemeData workbenchMenuThemeData(BuildContext context) {
     menuButtonTheme: MenuButtonThemeData(
       style: workbenchMenuButtonStyle(workbench),
     ),
-    menuTheme: MenuThemeData(style: workbenchMenuPanelStyle(workbench)),
+    menuTheme: workbenchMenuTheme(workbench),
     dividerTheme: DividerThemeData(color: workbench.menuSeparatorBackground),
   );
 }
@@ -439,9 +444,18 @@ ButtonStyle workbenchMenuButtonStyle(WorkbenchTheme workbench) {
   final selectionForeground = workbench.menuSelectionForeground;
   final selectionBackground = workbench.menuSelectionBackground;
   final selectionBorder = workbench.menuSelectionBorder;
-  // One resolver serves the label and the icon — the same colour either way.
-  final rowForeground = WidgetStateProperty.resolveWith<Color>(
+  final disabledForeground = workbench.disabledForeground;
+  // The row's glyphs follow the highlight in the label's colour.
+  final rowIconColor = WidgetStateProperty.resolveWith<Color>(
     (states) => _isRowHighlighted(states) ? selectionForeground : foreground,
+  );
+  // A disabled row's label takes `disabledForeground` (menu.ts
+  // `.action-item.disabled .action-label`); its glyphs keep the row colour
+  // and dim by opacity instead.
+  final rowForeground = WidgetStateProperty.resolveWith<Color>(
+    (states) => states.contains(WidgetState.disabled)
+        ? disabledForeground
+        : rowIconColor.resolve(states),
   );
   return ButtonStyle(
     // The highlighted row paints a real fill rather than an ink overlay, so
@@ -453,10 +467,11 @@ ButtonStyle workbenchMenuButtonStyle(WorkbenchTheme workbench) {
     ),
     foregroundColor: rowForeground,
     overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+    // `.monaco-menu { font-size: 13px }`, which the row label inherits.
     textStyle: WidgetStatePropertyAll(
-      workbench.helperStyle.copyWith(color: foreground),
+      workbench.bodyText.copyWith(color: foreground),
     ),
-    iconColor: rowForeground,
+    iconColor: rowIconColor,
     // VS Code registers `menu.selectionBorder` as null outside high
     // contrast; the highlighted row then draws no outline.
     side: selectionBorder == null
@@ -507,9 +522,72 @@ MenuStyle workbenchMenuPanelStyle(WorkbenchTheme workbench) {
         vertical: WorkbenchLayoutConstants.menuPanelVerticalPadding,
       ),
     ),
-    shape: const WidgetStatePropertyAll(RoundedRectangleBorder()),
+    // `.monaco-menu { border-radius: var(--vscode-cornerRadius-large) }` —
+    // the outer tier, in the base stylesheet rather than only under the
+    // treatment, so every menu rounds.
+    shape: const WidgetStatePropertyAll(
+      RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(
+          Radius.circular(WorkbenchLayoutConstants.cornerRadiusLarge),
+        ),
+      ),
+    ),
   );
 }
+
+/// Opacity of a row's secondary glyphs — the submenu indicator and the
+/// keybinding label — in menu.ts `.keybinding, .submenu-indicator
+/// { opacity: 0.7 }`.
+const double _menuSecondaryOpacity = 0.7;
+
+/// Opacity of those glyphs on a disabled row, menu.ts
+/// `.action-item.disabled .keybinding, .action-item.disabled
+/// .submenu-indicator { opacity: 0.4 }`.
+const double _menuDisabledSecondaryOpacity = 0.4;
+
+/// The popup menu theme: the [workbenchMenuPanelStyle] panel and the submenu
+/// indicator.
+@internal
+MenuThemeData workbenchMenuTheme(WorkbenchTheme workbench) {
+  return MenuThemeData(
+    style: workbenchMenuPanelStyle(workbench),
+    // menu.ts appends `Codicon.menuSubmenu` — `chevron-right` in
+    // codicons.ts — at 16px, in place of Material's filled arrow.
+    submenuIcon: WidgetStateProperty.resolveWith(
+      (states) => Opacity(
+        opacity: states.contains(WidgetState.disabled)
+            ? _menuDisabledSecondaryOpacity
+            : _menuSecondaryOpacity,
+        child: const Icon(
+          Codicons.chevronRight,
+          size: WorkbenchLayoutConstants.iconMd,
+        ),
+      ),
+    ),
+  );
+}
+
+/// Holds a popup's rows at upstream's minimum panel width,
+/// `.monaco-menu { min-width: 160px }`
+/// ([WorkbenchLayoutConstants.menuMinWidth]).
+///
+/// `MenuStyle.minimumSize` cannot carry it: a `SubmenuButton` opens its panel
+/// with `crossAxisUnconstrained` left at true, which lifts the panel out of
+/// the width constraint. The panel sizes to its widest child and stretches
+/// the rest, so a minimum on each child, less the panel's row inset on both
+/// sides, widens the whole panel.
+@internal
+List<Widget> workbenchMenuPanelChildren(List<Widget> children) => [
+  for (final child in children)
+    ConstrainedBox(
+      constraints: const BoxConstraints(
+        minWidth:
+            WorkbenchLayoutConstants.menuMinWidth -
+            2 * WorkbenchLayoutConstants.menuRowInset,
+      ),
+      child: child,
+    ),
+];
 
 /// Whether a popup row draws its `menu.selection*` state. VS Code highlights
 /// the row under the pointer and the row keyboard focus has landed on, and
