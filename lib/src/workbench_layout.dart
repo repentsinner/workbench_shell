@@ -23,11 +23,13 @@ enum WorkbenchSidebarPosition { left, right }
 /// How the bottom panel aligns across the workbench width (§spec:panel-alignment):
 /// `center` spans the editor only (both side bars run full height past it — the
 /// §spec:workbench-layout default), `justify` spans the full width (neither side
-/// bar runs past it), `left` abuts the left edge's bar (which runs full height)
-/// and spans the rest, and `right` mirrors `left`. Each value is two booleans —
-/// does the left-edge bar group and the right-edge bar group run full height
-/// (outside the panel's band) or stop at the panel's top (inside it) — realized
-/// by *where the panel sits in the widget tree*, not a layout solver.
+/// bar runs past it), `left` extends under the left edge's bar to the window's
+/// left edge while the right edge's bar runs full height, and `right` mirrors
+/// `left` (VS Code `layout.ts` `adjustPartPositions`). Each value is two
+/// booleans — does the left-edge bar group and the right-edge bar group run
+/// full height (outside the panel's band) or stop at the panel's top (inside
+/// it) — realized by *where the panel sits in the widget tree*, not a layout
+/// solver.
 enum WorkbenchPanelAlignment { center, justify, left, right }
 
 /// How tightly the workbench packs its Modern UI cards
@@ -1340,8 +1342,8 @@ class _WorkbenchLayoutState extends State<WorkbenchLayout> {
     final (leftInside, rightInside) = switch (_panelAlignment) {
       WorkbenchPanelAlignment.center => (false, false),
       WorkbenchPanelAlignment.justify => (true, true),
-      WorkbenchPanelAlignment.left => (false, true),
-      WorkbenchPanelAlignment.right => (true, false),
+      WorkbenchPanelAlignment.left => (true, false),
+      WorkbenchPanelAlignment.right => (false, true),
     };
 
     // Modern UI card edges (§spec:modern-ui-surfaces). Each card declares what

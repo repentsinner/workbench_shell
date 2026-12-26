@@ -2015,30 +2015,15 @@ void main() {
       expect(band.right, closeTo(layout.right, 1));
     });
 
-    testWidgets('left: the panel abuts the left side bar and spans to the right '
-        'edge past the secondary bar', (tester) async {
+    // VS Code names the alignment by the edge the panel extends to: `left`
+    // keeps the left-edge bar beside the editor, so the panel runs beneath it
+    // to the window's left edge, while the right-edge bar runs full height
+    // (layout.ts adjustPartPositions, sideBarSiblingToEditor).
+    testWidgets('left: the panel extends under the left side bar to the left '
+        'edge and stops at the secondary bar', (tester) async {
       await tester.pumpWidget(
         _buildApp(
           panelAlignment: WorkbenchPanelAlignment.left,
-          onPanelAlignmentChanged: (_) {},
-          secondaryViewContainerIds: const ['aux'],
-          secondarySideBarVisible: true,
-          onSecondarySideBarVisibilityChanged: (_) {},
-        ),
-      );
-      final band = panelBand(tester);
-      final layout = layoutRect(tester);
-      // Left bar runs full height (band starts inboard); the right/secondary bar
-      // stops at the panel top, so the band reaches the window's right edge.
-      expect(band.left, greaterThan(layout.left + 1));
-      expect(band.right, closeTo(layout.right, 1));
-    });
-
-    testWidgets('right: the panel abuts the right side bar and spans to the '
-        'left edge past the primary bar', (tester) async {
-      await tester.pumpWidget(
-        _buildApp(
-          panelAlignment: WorkbenchPanelAlignment.right,
           onPanelAlignmentChanged: (_) {},
           secondaryViewContainerIds: const ['aux'],
           secondarySideBarVisible: true,
@@ -2051,6 +2036,25 @@ void main() {
       // the right/secondary bar runs full height → band stops short of right.
       expect(band.left, closeTo(layout.left, 1));
       expect(band.right, lessThan(layout.right - 1));
+    });
+
+    testWidgets('right: the panel extends under the right side bar to the '
+        'right edge and stops at the primary bar', (tester) async {
+      await tester.pumpWidget(
+        _buildApp(
+          panelAlignment: WorkbenchPanelAlignment.right,
+          onPanelAlignmentChanged: (_) {},
+          secondaryViewContainerIds: const ['aux'],
+          secondarySideBarVisible: true,
+          onSecondarySideBarVisibilityChanged: (_) {},
+        ),
+      );
+      final band = panelBand(tester);
+      final layout = layoutRect(tester);
+      // Left bar runs full height (band starts inboard); the right/secondary bar
+      // stops at the panel top, so the band reaches the window's right edge.
+      expect(band.left, greaterThan(layout.left + 1));
+      expect(band.right, closeTo(layout.right, 1));
     });
 
     testWidgets('controlled: host drives panelAlignment; the band widens from '
