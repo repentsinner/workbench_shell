@@ -6,16 +6,18 @@ import 'notification_service.dart';
 /// Controller returned by [NotificationService.showProgress].
 ///
 /// Exposes the mutable surface for in-flight progress: [report] to
-/// update message and progress in place, [complete] for success
-/// termination, [fail] for failure termination, and [cancellation] to
-/// observe operator-initiated cancel (cancellable cards only).
+/// update message and progress in place, [complete] and [fail] to end
+/// the progress, and [cancellation] to observe operator-initiated cancel
+/// (cancellable notifications only). Ending the progress leaves the
+/// notification in the center (SPEC §spec:notification-model).
 ///
 /// All terminal methods are idempotent — calling [complete] or [fail]
 /// after termination is a silent no-op so racing host code does not
 /// crash. The [cancellation] future also completes when the card is
 /// terminated externally so awaiting hosts don't leak.
 ///
-/// See package SPEC §spec:notification-center "Progress notifications".
+/// See package SPEC §spec:notification-center, "Compatibility with the
+/// toast-stack API".
 class NotificationProgressController {
   /// The id of the live notification this controller drives.
   final Object id;
@@ -69,38 +71,30 @@ class NotificationProgressController {
     );
   }
 
-  /// Terminate successfully.
+  /// End the progress.
   ///
-  /// If [successMessage] is supplied, the progress card converts to a
-  /// `success` notification (subject to the standard 6-second
-  /// auto-dismiss). Otherwise the card is dismissed immediately.
+  /// The progress bar goes away and the severity stays. When
+  /// [successMessage] is given, it replaces the message. The
+  /// notification stays in the center and its toast may time out.
   ///
   /// Idempotent — subsequent calls are silent no-ops.
   void complete({String? successMessage}) {
     if (_terminated) return;
     _terminated = true;
-    if (successMessage == null) {
-      _service.dismiss(id);
-    } else {
-      _service.replaceSeverity(
-        id: id,
-        severity: NotificationSeverity.success,
-        message: successMessage,
-      );
-    }
+    _service.finishProgress(id: id, message: successMessage);
     _resolveCancellation();
   }
 
-  /// Terminate with failure.
+  /// End the progress with a failure.
   ///
-  /// Converts the progress card to a persistent `error` notification
-  /// carrying [errorMessage] so the failure isn't silently lost.
+  /// Raises the severity to `error` and replaces the message with
+  /// [errorMessage], so the failure stays in the center.
   ///
   /// Idempotent — subsequent calls are silent no-ops.
   void fail(String errorMessage) {
     if (_terminated) return;
     _terminated = true;
-    _service.replaceSeverity(
+    _service.finishProgress(
       id: id,
       severity: NotificationSeverity.error,
       message: errorMessage,

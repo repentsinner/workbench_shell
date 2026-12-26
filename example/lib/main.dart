@@ -1281,8 +1281,8 @@ class _NotificationsDemoController {
     }
   }
 
-  /// Determinate progress — ticks from 0 to 100 % over ~5 s, then
-  /// converts the card to a 6 s success toast via
+  /// Determinate progress — ticks from 0 to 100 % over ~5 s, then ends
+  /// the progress and replaces the message via
   /// `complete(successMessage:)`.
   void _showDeterminateProgress() {
     final controller = service.showProgress(message: 'Saving project file…');
@@ -1300,9 +1300,8 @@ class _NotificationsDemoController {
     job.runIndeterminate(onDone: () => _jobs.remove(controller.id));
   }
 
-  /// Cancellable indeterminate progress. When the operator presses
-  /// Cancel, the demo observes the cancellation future and converts
-  /// the card to a persistent error toast via `fail`.
+  /// Cancellable indeterminate progress. Its Cancel action closes the
+  /// notification and resolves the cancellation future.
   void _showCancellableProgress() {
     final controller = service.showProgress(
       message: 'Long-running upload…',
@@ -1326,7 +1325,7 @@ class _NotificationsDemoController {
             // is dismissed by the host immediately, so a new card
             // here is the canonical pattern for "keep state visible".
             service.show(
-              severity: NotificationSeverity.success,
+              severity: NotificationSeverity.info,
               message: 'Undone (action ran on #${dismissedId.hashCode})',
             );
           },
@@ -1352,8 +1351,8 @@ class _NotificationTriggers extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Cards anchor bottom-right. Info and success self-dismiss '
-            'after 6 s; warning and error persist until dismissed. '
+            'Cards anchor bottom-right. Info self-dismisses after 6 s; '
+            'warning and error persist until dismissed. '
             'Hover or backgrounding the window pauses the timer.',
             style: theme.bodyText.copyWith(color: theme.descriptionForeground),
           ),
@@ -1362,11 +1361,6 @@ class _NotificationTriggers extends StatelessWidget {
             label: 'Info',
             onTap: () =>
                 controller._show(NotificationSeverity.info, 'Info notice'),
-          ),
-          _DemoButton(
-            label: 'Success',
-            onTap: () =>
-                controller._show(NotificationSeverity.success, 'Saved'),
           ),
           _DemoButton(
             label: 'Warning',
@@ -1418,11 +1412,11 @@ class _NotificationProgress extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _DemoButton(
-            label: 'Progress: determinate (5 s → success)',
+            label: 'Progress: determinate (5 s)',
             onTap: controller._showDeterminateProgress,
           ),
           _DemoButton(
-            label: 'Progress: indeterminate (4 s → success)',
+            label: 'Progress: indeterminate (4 s)',
             onTap: controller._showIndeterminateProgress,
           ),
           _DemoButton(
@@ -2440,7 +2434,7 @@ class _DemoProgressJob {
   final NotificationProgressController controller;
   Timer? _timer;
 
-  /// Tick from 0 to 100 % over ~5 s, then complete with a success
+  /// Tick from 0 to 100 % over ~5 s, then complete with a done
   /// message.
   void runDeterminate({required VoidCallback onDone}) {
     var step = 0;
@@ -2465,7 +2459,7 @@ class _DemoProgressJob {
     });
   }
 
-  /// Indeterminate spinner for ~4 s, then complete with a success
+  /// Indeterminate spinner for ~4 s, then complete with a done
   /// message.
   void runIndeterminate({required VoidCallback onDone}) {
     _timer = Timer(const Duration(seconds: 4), () {
@@ -2479,17 +2473,9 @@ class _DemoProgressJob {
   }
 
   /// Cancellable indeterminate job — waits for the operator to press
-  /// Cancel. On cancel, terminates with a persistent error toast so
-  /// the failure is visible.
+  /// Cancel, which closes the notification and ends the job.
   void runCancellable({required VoidCallback onDone}) {
-    controller.cancellation.then((_) {
-      if (!controller.isActive) {
-        onDone();
-        return;
-      }
-      controller.fail('Upload cancelled.');
-      onDone();
-    });
+    controller.cancellation.then((_) => onDone());
   }
 
   void dispose() {

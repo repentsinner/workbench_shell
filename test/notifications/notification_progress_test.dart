@@ -1,23 +1,31 @@
-// Tests for the NotificationService progress API (SPEC §spec:notification-center
-// "Progress notifications").
+// Tests for the NotificationService progress API (SPEC §spec:notification-model,
+// "Compatibility with the toast-stack API").
 //
 // Pure-Dart tests — the controller has no widget dependencies; the
 // progress card variant is exercised by `notification_host_test.dart`.
+
+// The deprecated severities and fields stay covered until they are removed.
+// ignore_for_file: deprecated_member_use_from_same_package
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workbench_shell/workbench_shell.dart';
 
 void main() {
   group('NotificationService.showProgress', () {
-    test('appends a progress notification with severity progress', () {
+    test('adds an info notification carrying infinite progress', () {
+      // Progress is orthogonal to severity (notifications.ts
+      // NotificationViewItemProgress).
       final service = NotificationService();
       final controller = service.showProgress(message: 'Working');
 
       expect(service.notifications, hasLength(1));
       final n = service.notifications.single;
-      expect(n.severity, NotificationSeverity.progress);
+      expect(n.severity, NotificationSeverity.info);
       expect(n.message, 'Working');
+      expect(n.progressState, const NotificationProgressState.infinite());
+      expect(n.hasActiveProgress, isTrue);
       expect(n.progress, isNull, reason: 'Indeterminate by default');
+      expect(n.actions, isEmpty);
       expect(n.cancellable, isFalse, reason: 'Not cancellable by default');
       expect(controller, isNotNull);
       expect(controller.isActive, isTrue);
@@ -31,6 +39,42 @@ void main() {
       );
       expect(controller.cancellation, isA<Future<void>>());
       expect(service.notifications.single.cancellable, isTrue);
+    });
+
+    test('cancellable: true carries a Cancel primary action that closes the '
+        'notification', () async {
+      // progressService.ts pushes a plain `progress.cancel` Action into the
+      // primary actions; notificationsViewer.ts closes the notification
+      // after any action that is not `keepOpen`.
+      final service = NotificationService();
+      final controller = service.showProgress(
+        message: 'Saving',
+        cancellable: true,
+      );
+      final cancel = service.notifications.single.actions.single;
+      expect(cancel.label, 'Cancel');
+      expect(cancel.keepOpen, isFalse);
+
+      var cancelled = false;
+      // ignore: unawaited_futures
+      controller.cancellation.then((_) => cancelled = true);
+      cancel.onInvoke();
+      await Future<void>.delayed(Duration.zero);
+      expect(cancelled, isTrue);
+    });
+
+    test('takes a severity, source and priority', () {
+      final service = NotificationService();
+      service.showProgress(
+        message: 'Syncing',
+        severity: NotificationSeverity.warning,
+        source: 'Sync',
+        priority: NotificationPriority.silent,
+      );
+      final n = service.notifications.single;
+      expect(n.severity, NotificationSeverity.warning);
+      expect(n.source, 'Sync');
+      expect(n.priority, NotificationPriority.silent);
     });
 
     test('non-cancellable still exposes a cancellation future', () {
@@ -54,6 +98,10 @@ void main() {
       final n = service.notifications.single;
       expect(n.id, originalId, reason: 'Update must not re-stack');
       expect(n.progress, 0.25);
+      expect(
+        n.progressState,
+        const NotificationProgressState.determinate(total: 1, worked: 0.25),
+      );
       expect(n.message, 'Working 25%');
     });
 
@@ -94,16 +142,22 @@ void main() {
   });
 
   group('NotificationProgressController.complete', () {
-    test('without successMessage dismisses the notification', () {
+    test('without successMessage ends progress and changes nothing else', () {
       final service = NotificationService();
       final controller = service.showProgress(message: 'Working');
       controller.complete();
 
-      expect(service.notifications, isEmpty);
+      expect(service.notifications, hasLength(1));
+      final n = service.notifications.single;
+      expect(n.message, 'Working');
+      expect(n.severity, NotificationSeverity.info);
+      expect(n.progressState, const NotificationProgressState.done());
+      expect(n.hasActiveProgress, isFalse);
       expect(controller.isActive, isFalse);
     });
 
-    test('with successMessage converts to success severity (same id)', () {
+    test('with successMessage replaces the message, keeps the severity '
+        '(same id)', () {
       final service = NotificationService();
       final controller = service.showProgress(message: 'Working');
       final originalId = service.notifications.single.id;
@@ -113,10 +167,22 @@ void main() {
       expect(service.notifications, hasLength(1));
       final n = service.notifications.single;
       expect(n.id, originalId);
-      expect(n.severity, NotificationSeverity.success);
+      expect(n.severity, NotificationSeverity.info);
       expect(n.message, 'Done');
       expect(n.progress, isNull);
+      expect(n.hasActiveProgress, isFalse);
       expect(controller.isActive, isFalse);
+    });
+
+    test('removes the Cancel action of a cancellable progress', () {
+      final service = NotificationService();
+      final controller = service.showProgress(
+        message: 'Working',
+        cancellable: true,
+      );
+      controller.complete();
+      expect(service.notifications.single.actions, isEmpty);
+      expect(service.notifications.single.cancellable, isFalse);
     });
 
     test('is a no-op after the controller has terminated', () {
@@ -144,6 +210,7 @@ void main() {
       expect(n.severity, NotificationSeverity.error);
       expect(n.message, 'Out of disk');
       expect(n.progress, isNull);
+      expect(n.progressState, const NotificationProgressState.done());
       expect(controller.isActive, isFalse);
     });
 
@@ -152,7 +219,8 @@ void main() {
       final controller = service.showProgress(message: 'Working');
       controller.complete();
       controller.fail('Late failure');
-      expect(service.notifications, isEmpty);
+      expect(service.notifications.single.message, 'Working');
+      expect(service.notifications.single.severity, NotificationSeverity.info);
     });
   });
 
@@ -231,11 +299,31 @@ void main() {
     );
   });
 
-  group('NotificationSeverity.progress', () {
+  group('NotificationProgressState', () {
+    test('only infinite or determinate progress is active', () {
+      expect(const NotificationProgressState.infinite().isActive, isTrue);
+      expect(
+        const NotificationProgressState.determinate(total: 10).isActive,
+        isTrue,
+      );
+      expect(const NotificationProgressState.done().isActive, isFalse);
+    });
+
+    test('fraction is worked over total, null when infinite or done', () {
+      expect(
+        const NotificationProgressState.determinate(
+          total: 10,
+          worked: 4,
+        ).fraction,
+        closeTo(0.4, 1e-9),
+      );
+      expect(const NotificationProgressState.infinite().fraction, isNull);
+      expect(const NotificationProgressState.done().fraction, isNull);
+    });
+  });
+
+  group('NotificationSeverity.progress (deprecated)', () {
     test('persists is true (no auto-dismiss timer)', () {
-      // Progress cards are terminated by the host (`complete`/`fail`)
-      // or operator cancel; they must not be killed by the auto-
-      // dismiss timer in the meantime.
       expect(NotificationSeverity.progress.persists, isTrue);
     });
   });

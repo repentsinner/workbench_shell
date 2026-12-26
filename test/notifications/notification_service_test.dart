@@ -1,15 +1,17 @@
-// Tests for the NotificationService API surface (SPEC §spec:notification-center).
+// Tests for the NotificationService API surface (SPEC §spec:notification-model).
 //
-// Pure-Dart tests — the service has no widget dependencies, so
-// `package:test` is sufficient. Widget tests for the host overlay live
-// alongside the host widget.
+// Pure-Dart tests — the service has no widget dependencies. Widget tests
+// for the host overlay live alongside the host widget.
+
+// The deprecated severities stay covered until they are removed.
+// ignore_for_file: deprecated_member_use_from_same_package
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workbench_shell/workbench_shell.dart';
 
 void main() {
   group('NotificationService.show', () {
-    test('appends a notification and notifies listeners', () {
+    test('adds a notification and notifies listeners', () {
       final service = NotificationService();
       var notifications = 0;
       service.addListener(() => notifications++);
@@ -24,6 +26,12 @@ void main() {
       expect(service.notifications.single.severity, NotificationSeverity.info);
       expect(service.notifications.single.message, 'Hello');
       expect(service.notifications.single.actions, isEmpty);
+      expect(service.notifications.single.secondaryActions, isEmpty);
+      expect(service.notifications.single.source, isNull);
+      expect(
+        service.notifications.single.priority,
+        NotificationPriority.normal,
+      );
       expect(notifications, 1);
     });
 
@@ -34,13 +42,14 @@ void main() {
       expect(a, isNot(equals(b)));
     });
 
-    test('returns notifications in insertion order (oldest first)', () {
+    test('returns notifications newest first', () {
+      // notifications.ts addNotification splices each item in at index 0.
       final service = NotificationService();
       service.show(severity: NotificationSeverity.info, message: 'A');
       service.show(severity: NotificationSeverity.info, message: 'B');
       service.show(severity: NotificationSeverity.info, message: 'C');
 
-      expect(service.notifications.map((n) => n.message), ['A', 'B', 'C']);
+      expect(service.notifications.map((n) => n.message), ['C', 'B', 'A']);
     });
 
     test('exposes notifications as an unmodifiable view', () {
@@ -67,22 +76,182 @@ void main() {
       expect(service.notifications.single.createdAt, fixed);
     });
 
-    test('preserves the supplied actions list', () {
+    test('preserves the supplied primary and secondary actions', () {
       var invoked = 0;
       final action = NotificationAction(
         label: 'Undo',
         onInvoke: () => invoked++,
       );
+      final more = NotificationAction(label: 'Details', onInvoke: () {});
       final service = NotificationService();
       service.show(
-        severity: NotificationSeverity.success,
+        severity: NotificationSeverity.info,
         message: 'Saved',
         actions: [action],
+        secondaryActions: [more],
       );
 
       expect(service.notifications.single.actions, [action]);
+      expect(service.notifications.single.secondaryActions, [more]);
       service.notifications.single.actions.single.onInvoke();
       expect(invoked, 1);
+    });
+
+    test('carries the source label and priority', () {
+      final service = NotificationService();
+      service.show(
+        severity: NotificationSeverity.info,
+        message: 'Indexed',
+        source: 'Indexer',
+        priority: NotificationPriority.silent,
+      );
+      expect(service.notifications.single.source, 'Indexer');
+      expect(
+        service.notifications.single.priority,
+        NotificationPriority.silent,
+      );
+    });
+
+    test('returns the host-supplied id when one is given', () {
+      final service = NotificationService();
+      final id = service.show(
+        id: 'save-status',
+        severity: NotificationSeverity.info,
+        message: 'Saved',
+      );
+      expect(id, 'save-status');
+      service.dismiss('save-status');
+      expect(service.notifications, isEmpty);
+    });
+  });
+
+  group('NotificationService deduplication', () {
+    test('an equal notification replaces the old one at the top', () {
+      // notifications.ts equals: source, message and primary-action labels.
+      final service = NotificationService();
+      final first = service.show(
+        severity: NotificationSeverity.info,
+        message: 'Same',
+        source: 'Git',
+        actions: [NotificationAction(label: 'Open', onInvoke: () {})],
+      );
+      service.show(severity: NotificationSeverity.info, message: 'Other');
+      final second = service.show(
+        severity: NotificationSeverity.warning,
+        message: 'Same',
+        source: 'Git',
+        actions: [NotificationAction(label: 'Open', onInvoke: () {})],
+      );
+
+      expect(service.notifications.map((n) => n.message), ['Same', 'Other']);
+      expect(service.notifications.first.id, second);
+      expect(service.notifications.any((n) => n.id == first), isFalse);
+    });
+
+    test('a different source, message or primary label is not equal', () {
+      final service = NotificationService();
+      service.show(severity: NotificationSeverity.info, message: 'M');
+      service.show(
+        severity: NotificationSeverity.info,
+        message: 'M',
+        source: 'Git',
+      );
+      service.show(
+        severity: NotificationSeverity.info,
+        message: 'M',
+        actions: [NotificationAction(label: 'Open', onInvoke: () {})],
+      );
+      service.show(severity: NotificationSeverity.info, message: 'N');
+      expect(service.notifications, hasLength(4));
+    });
+
+    test('secondary actions do not take part in equality', () {
+      final service = NotificationService();
+      service.show(severity: NotificationSeverity.info, message: 'M');
+      service.show(
+        severity: NotificationSeverity.info,
+        message: 'M',
+        secondaryActions: [NotificationAction(label: 'X', onInvoke: () {})],
+      );
+      expect(service.notifications, hasLength(1));
+    });
+
+    test('a host-supplied id decides equality on its own', () {
+      final service = NotificationService();
+      service.show(id: 'job', severity: NotificationSeverity.info, message: 'A');
+      service.show(id: 'job', severity: NotificationSeverity.info, message: 'B');
+      expect(service.notifications.map((n) => n.message), ['B']);
+
+      // Same content, but one side carries an id: not equal.
+      service.show(severity: NotificationSeverity.info, message: 'B');
+      expect(service.notifications, hasLength(2));
+    });
+
+    test('a notification with progress is never equal to another', () {
+      final service = NotificationService();
+      service.showProgress(message: 'Working');
+      service.showProgress(message: 'Working');
+      service.show(severity: NotificationSeverity.info, message: 'Working');
+      expect(service.notifications, hasLength(3));
+    });
+
+    test('deduplication notifies listeners once', () {
+      final service = NotificationService();
+      service.show(severity: NotificationSeverity.info, message: 'M');
+      var notifications = 0;
+      service.addListener(() => notifications++);
+      service.show(severity: NotificationSeverity.info, message: 'M');
+      expect(notifications, 1);
+    });
+  });
+
+  group('WorkbenchNotification.isSticky', () {
+    // notifications.ts sticky: explicit, error with primary actions, or
+    // running progress.
+    WorkbenchNotification build({
+      NotificationSeverity severity = NotificationSeverity.info,
+      bool sticky = false,
+      List<NotificationAction> actions = const [],
+    }) {
+      final service = NotificationService();
+      service.show(
+        severity: severity,
+        message: 'M',
+        sticky: sticky,
+        actions: actions,
+      );
+      return service.notifications.single;
+    }
+
+    test('a plain notification of any severity is not sticky', () {
+      for (final severity in [
+        NotificationSeverity.info,
+        NotificationSeverity.warning,
+        NotificationSeverity.error,
+      ]) {
+        expect(build(severity: severity).isSticky, isFalse);
+      }
+    });
+
+    test('the caller can mark a notification sticky', () {
+      expect(build(sticky: true).isSticky, isTrue);
+    });
+
+    test('an error with primary actions is sticky', () {
+      final actions = [NotificationAction(label: 'Retry', onInvoke: () {})];
+      expect(
+        build(severity: NotificationSeverity.error, actions: actions).isSticky,
+        isTrue,
+      );
+      expect(build(actions: actions).isSticky, isFalse);
+    });
+
+    test('active progress is sticky, finished progress is not', () {
+      final service = NotificationService();
+      final controller = service.showProgress(message: 'P');
+      expect(service.notifications.single.isSticky, isTrue);
+      controller.complete();
+      expect(service.notifications.single.isSticky, isFalse);
     });
   });
 
@@ -150,7 +319,13 @@ void main() {
     });
   });
 
-  group('NotificationSeverity.persists', () {
+  group('NotificationAction', () {
+    test('closes the notification by default', () {
+      expect(NotificationAction(label: 'A', onInvoke: () {}).keepOpen, isFalse);
+    });
+  });
+
+  group('NotificationSeverity.persists (deprecated)', () {
     test('warning and error persist; info and success do not', () {
       expect(NotificationSeverity.info.persists, isFalse);
       expect(NotificationSeverity.success.persists, isFalse);

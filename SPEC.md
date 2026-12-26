@@ -3227,10 +3227,10 @@ at the same surface.
 | Notification summary caret | `chevron-down` / `chevron-up` | same file — the expand and collapse icons |
 | Status bar problems item | `error` / `warning` / `info` | [`markers.contribution.ts`](https://github.com/microsoft/vscode/blob/1.148.0/src/vs/workbench/contrib/markers/browser/markers.contribution.ts) — `$(error)`, `$(warning)`, `$(info)` |
 
-Three surfaces have no upstream peer and take the nearest codicon: the
-view pane info tooltip draws `info`, a success notification draws `pass`,
-and a progress notification draws `sync`. VS Code has no success severity,
-and its progress notifications show their severity's glyph.
+The view pane info tooltip has no upstream peer and takes the nearest
+codicon, `info`. A notification carrying progress draws its severity's
+glyph, as VS Code's does, and the deprecated success severity draws
+`info` (§spec:notification-model).
 
 **Size**: a codicon renders at 16px, the `codicon.css` default, so chrome
 glyphs take `iconMd`. The notification severity glyph takes

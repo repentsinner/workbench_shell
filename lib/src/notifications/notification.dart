@@ -3,34 +3,39 @@ import 'package:flutter/foundation.dart';
 
 /// Severity for a [Notification].
 ///
-/// Drives the card's icon, accent colour, and dismissal policy. Info
-/// and success auto-dismiss after a short interval; warning, error,
-/// and in-flight progress cards persist until manually or
-/// programmatically dismissed (SPEC §spec:notification-center).
+/// Selects the severity icon, its colour and the toast timeout. VS Code
+/// has three visible severities (`severity.ts`); progress is orthogonal
+/// to severity and lives on [WorkbenchNotification.progressState]
+/// (SPEC §spec:notification-model).
 enum NotificationSeverity {
-  /// Neutral informational notice. Auto-dismisses.
+  /// Neutral informational notice.
   info,
 
-  /// Positive completion notice (e.g. file saved). Auto-dismisses.
+  /// Positive completion notice. Renders as [info].
+  @Deprecated(
+    'VS Code has no success severity; it renders as info. '
+    'Use NotificationSeverity.info.',
+  )
   success,
 
-  /// Recoverable issue the operator should see. Persists until
-  /// dismissed.
+  /// Recoverable issue the operator should see.
   warning,
 
-  /// Failure condition the operator must acknowledge. Persists until
-  /// dismissed.
+  /// Failure condition.
   error,
 
-  /// In-flight task tracked by a [NotificationProgressController].
-  /// Persists until the host's `complete` or `fail` call resolves it.
+  /// In-flight task. Renders as [info].
+  @Deprecated(
+    'Progress is orthogonal to severity. Use NotificationService.showProgress, '
+    'which returns a controller over an info notification carrying progress.',
+  )
   progress,
 }
 
-/// Convenience predicate for the persistence rule (SPEC §spec:notification-center
-/// "Dismissal policy by severity"). Warning, error, and progress
-/// cards stay until manually or programmatically dismissed; info and
-/// success auto-dismiss.
+/// The persistence rule of the toast-stack API.
+@Deprecated(
+  'Toast persistence follows WorkbenchNotification.isSticky, not severity.',
+)
 extension NotificationSeverityPersistence on NotificationSeverity {
   /// Whether this severity persists until manually dismissed.
   bool get persists =>
@@ -39,12 +44,76 @@ extension NotificationSeverityPersistence on NotificationSeverity {
       this == NotificationSeverity.progress;
 }
 
-/// A button rendered inside a notification card.
+/// Whether a notification may surface as a toast
+/// (`NotificationPriority` in VS Code's `notification.ts`).
+enum NotificationPriority {
+  /// The notification is eligible for a toast.
+  normal,
+
+  /// The notification goes to the center without a toast.
+  silent,
+}
+
+/// Progress carried by a [WorkbenchNotification]: infinite, a total with
+/// work reported against it, or done (`INotificationViewItemProgressState`
+/// in VS Code's `notifications.ts`).
+@immutable
+class NotificationProgressState extends Equatable {
+  /// Whether the progress is indeterminate.
+  final bool infinite;
+
+  /// Total units of work, or `null` when not determinate.
+  final double? total;
+
+  /// Units of work reported against [total], or `null` when not
+  /// determinate.
+  final double? worked;
+
+  /// Whether the progress has finished.
+  final bool done;
+
+  /// Indeterminate progress.
+  const NotificationProgressState.infinite()
+    : infinite = true,
+      total = null,
+      worked = null,
+      done = false;
+
+  /// Determinate progress: [worked] units of [total].
+  const NotificationProgressState.determinate({
+    required double this.total,
+    double this.worked = 0,
+  }) : infinite = false,
+       done = false;
+
+  /// Finished progress. The notification keeps its message and severity.
+  const NotificationProgressState.done()
+    : infinite = false,
+      total = null,
+      worked = null,
+      done = true;
+
+  /// Whether the progress is running (`hasActiveProgress`).
+  bool get isActive =>
+      !done && (infinite || total != null || worked != null);
+
+  /// [worked] over [total], clamped to `[0, 1]`, or `null` when the
+  /// progress is not determinate.
+  double? get fraction {
+    final total = this.total;
+    if (total == null || total <= 0) return null;
+    return ((worked ?? 0) / total).clamp(0.0, 1.0);
+  }
+
+  @override
+  List<Object?> get props => [infinite, total, worked, done];
+}
+
+/// A button rendered inside a notification.
 ///
-/// Tapping the action runs [onInvoke] and dismisses the card in the
-/// same frame (SPEC §spec:notification-center "Action invocation"). Hosts that need to keep
-/// state visible after an action runs post a follow-up notification
-/// from inside [onInvoke].
+/// Invoking the action runs [onInvoke] and closes the notification,
+/// unless [keepOpen] is set (VS Code's `ChoiceAction.keepOpen`,
+/// SPEC §spec:notification-model).
 class NotificationAction extends Equatable {
   /// Button label, rendered as the host supplies it.
   final String label;
@@ -52,21 +121,24 @@ class NotificationAction extends Equatable {
   /// Callback invoked when the operator taps the action.
   final VoidCallback onInvoke;
 
-  const NotificationAction({required this.label, required this.onInvoke});
+  /// Whether the notification stays open after the action runs.
+  final bool keepOpen;
+
+  const NotificationAction({
+    required this.label,
+    required this.onInvoke,
+    this.keepOpen = false,
+  });
 
   @override
-  List<Object?> get props => [label, onInvoke];
+  List<Object?> get props => [label, onInvoke, keepOpen];
 }
 
 /// A live notification managed by [NotificationService].
 ///
-/// Identity is the opaque [id] minted by the service; hosts use it to
-/// dismiss programmatically. Most cards never mutate after creation —
-/// a host that wants to update a message posts a new notification.
-/// Progress cards are the exception: `report`, `complete`, and `fail`
-/// on a [NotificationProgressController] replace the live card under
-/// the same [id] in place so the host widget can update without
-/// re-stacking.
+/// Identity is [id]: minted by the service, or supplied by the host to
+/// [NotificationService.show]. A [NotificationProgressController] updates
+/// its notification in place under the same [id].
 ///
 /// Named `WorkbenchNotification` rather than `Notification` to avoid
 /// colliding with Flutter's framework `Notification` class (the
@@ -76,63 +148,124 @@ class NotificationAction extends Equatable {
 /// an ambiguous-import error.
 @immutable
 class WorkbenchNotification extends Equatable {
-  /// Opaque identifier minted by [NotificationService.show]. Stable
-  /// for the lifetime of the card.
+  /// Identifier returned by [NotificationService.show]. Stable for the
+  /// lifetime of the notification.
   final Object id;
 
-  /// Severity tier. Drives icon, accent, and auto-dismiss policy.
+  /// Severity. Selects the icon, its colour and the toast timeout.
   final NotificationSeverity severity;
 
   /// Operator-facing message. Plain text; the host widget owns
   /// rendering and wrapping.
   final String message;
 
-  /// Action buttons rendered at the bottom of the card. Empty by
-  /// default; the host omits the action row entirely when empty.
+  /// Primary actions, rendered as buttons with the first one prominent.
   final List<NotificationAction> actions;
 
-  /// Wall-clock instant the card was created. Used by the host
-  /// widget for stable ordering (newest at the bottom of the stack).
+  /// Secondary actions, reached through a "More Actions…" menu.
+  final List<NotificationAction> secondaryActions;
+
+  /// Optional label naming the origin, shown as "Source: {label}".
+  final String? source;
+
+  /// Whether the caller marked the notification sticky. See [isSticky]
+  /// for the full rule.
+  final bool sticky;
+
+  /// Whether the notification may surface as a toast.
+  final NotificationPriority priority;
+
+  /// Progress carried by the notification, or `null` when it never
+  /// carried any.
+  final NotificationProgressState? progressState;
+
+  /// Wall-clock instant the notification was created.
   final DateTime createdAt;
 
-  /// Progress value in `[0.0, 1.0]` for a determinate progress
-  /// notification, or `null` for indeterminate (spinner). Always
-  /// `null` for non-`progress` severities.
-  final double? progress;
-
-  /// Whether a `progress` notification renders a cancel affordance.
-  /// Always `false` for non-`progress` severities.
+  /// Whether the notification came from a cancellable
+  /// [NotificationService.showProgress] whose progress is still running.
+  @Deprecated('A cancellable progress carries a Cancel action in actions.')
   final bool cancellable;
 
-  const WorkbenchNotification({
+  WorkbenchNotification({
     required this.id,
     required this.severity,
     required this.message,
     required this.createdAt,
     this.actions = const [],
-    this.progress,
+    this.secondaryActions = const [],
+    this.source,
+    this.sticky = false,
+    this.priority = NotificationPriority.normal,
+    NotificationProgressState? progressState,
+    @Deprecated('Use progressState.') double? progress,
+    @Deprecated('A cancellable progress carries a Cancel action in actions.')
     this.cancellable = false,
-  });
+  }) : progressState =
+           progressState ??
+           (progress == null
+               ? null
+               : NotificationProgressState.determinate(
+                   total: 1,
+                   worked: progress,
+                 ));
 
-  /// Return a copy with selected fields replaced. Used by the
-  /// progress controller to mutate the live card in place without
-  /// breaking the immutable value contract.
+  /// Progress as a fraction in `[0, 1]`, or `null` when the progress is
+  /// indeterminate, done or absent.
+  @Deprecated('Use progressState.')
+  double? get progress => progressState?.fraction;
+
+  /// Whether the notification ever carried progress. Such a notification
+  /// is never a duplicate of another.
+  bool get hasProgress => progressState != null;
+
+  /// Whether the notification's progress is running.
+  bool get hasActiveProgress => progressState?.isActive ?? false;
+
+  /// Whether a toast of this notification never times out: the caller
+  /// marked it so, it is an error with primary actions, or its progress
+  /// is running (`sticky` in VS Code's `notifications.ts`).
+  bool get isSticky =>
+      sticky ||
+      (severity == NotificationSeverity.error && actions.isNotEmpty) ||
+      hasActiveProgress;
+
+  /// Return a copy with selected fields replaced.
   WorkbenchNotification copyWith({
     NotificationSeverity? severity,
     String? message,
     List<NotificationAction>? actions,
-    Object? progress = _sentinel,
+    List<NotificationAction>? secondaryActions,
+    Object? source = _sentinel,
+    bool? sticky,
+    NotificationPriority? priority,
+    Object? progressState = _sentinel,
+    @Deprecated('Use progressState.') Object? progress = _sentinel,
     bool? cancellable,
   }) {
+    final NotificationProgressState? nextProgress;
+    if (!identical(progressState, _sentinel)) {
+      nextProgress = progressState as NotificationProgressState?;
+    } else if (!identical(progress, _sentinel)) {
+      final fraction = progress as double?;
+      nextProgress = fraction == null
+          ? null
+          : NotificationProgressState.determinate(total: 1, worked: fraction);
+    } else {
+      nextProgress = this.progressState;
+    }
     return WorkbenchNotification(
       id: id,
       severity: severity ?? this.severity,
       message: message ?? this.message,
       actions: actions ?? this.actions,
+      secondaryActions: secondaryActions ?? this.secondaryActions,
+      source: identical(source, _sentinel) ? this.source : source as String?,
+      sticky: sticky ?? this.sticky,
+      priority: priority ?? this.priority,
       createdAt: createdAt,
-      progress: identical(progress, _sentinel)
-          ? this.progress
-          : progress as double?,
+      progressState: nextProgress,
+      // ignore: deprecated_member_use_from_same_package
       cancellable: cancellable ?? this.cancellable,
     );
   }
@@ -143,12 +276,17 @@ class WorkbenchNotification extends Equatable {
     severity,
     message,
     actions,
+    secondaryActions,
+    source,
+    sticky,
+    priority,
     createdAt,
-    progress,
+    progressState,
+    // ignore: deprecated_member_use_from_same_package
     cancellable,
   ];
 }
 
 /// Sentinel so [WorkbenchNotification.copyWith] can distinguish
-/// "leave progress unchanged" from "clear progress to null".
+/// "leave unchanged" from "clear to null".
 const Object _sentinel = Object();
